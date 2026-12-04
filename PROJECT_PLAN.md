@@ -1,0 +1,143 @@
+# ApplyPilot AI — Project Plan
+
+**Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
+**Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
+**Status:** GOAL 0 (Repository Audit & Development Plan)
+
+## Technology Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui |
+| Frontend Forms | React Hook Form + Zod |
+| Backend | Python FastAPI, SQLAlchemy (async), Alembic |
+| Database | PostgreSQL |
+| Authentication | JWT (access + refresh), bcrypt password hashing |
+| File Storage | Local filesystem (S3-ready abstraction) |
+| AI / LLM | OpenAI-compatible LLM API (env-configured) |
+| Embeddings | sentence-transformers (optional, local) |
+| Background Jobs | FastAPI BackgroundTasks + Celery/Redis (production) |
+| Email OAuth | Google OAuth2 (Gmail), Microsoft OAuth2 (Outlook) |
+| Container | Docker + docker-compose |
+| Testing | Pytest (backend), Playwright (frontend E2E), Jest (frontend unit) |
+
+## Repository Layout
+
+```
+applypilot-ai/
+  PROJECT_PLAN.md
+  ARCHITECTURE.md
+  .env.example
+  docker-compose.yml
+  README.md
+  backend/           # FastAPI application
+  frontend/          # Next.js application
+  docs/              # Connector feasibility matrix, setup guides
+```
+
+## Milestones (Goals)
+
+| Goal | Name | Focus |
+|------|------|-------|
+| GOAL 0 | Repository Audit & Development Plan | Docs, stack, env config, connector feasibility, test strategy |
+| GOAL 1 | Application Foundation | Structure, design system, nav, dashboard shell, auth, DB, profile, preferences, settings |
+| GOAL 2 | Master Resume System | Upload, PDF/DOCX parsing, structured profile, editable info, secure storage |
+| GOAL 3 | Opportunity Connector Framework | Connector interface, source config, normalization, sync history, first working source |
+| GOAL 4 | Unified Opportunity Inbox | Listing, search, filters, sorting, source links, freshness, duplicate detection |
+| GOAL 5 | Automated Relevance Filtering | Match scoring, eligibility, preference filtering, duplicate/freshness, explainable scores |
+| GOAL 6 | ATS Resume Studio | JD analysis, tailoring, preview, editing, version history, ATS analysis, export |
+| GOAL 7 | Application Agent | Packet prep, cover letter, form answers, approval screen, submission tracking |
+| GOAL 8 | Email Job Alert Integration | OAuth, job-alert identification, extraction, duplicate detection, disconnect |
+| GOAL 9 | Additional Opportunity Sources | Add connectors one by one, prioritized by access & relevance |
+| GOAL 10 | Notifications & Application Tracker | Dashboard, status mgmt, deadline reminders, digests, in-app notifications |
+| GOAL 11 | Career Intelligence | Skill gap analysis, role recommendations, interview prep, learning priorities |
+| GOAL 12 | Final Quality & Deployment | Integration testing, security review, a11y, perf, deployment config, prod readiness |
+
+## Connector Feasibility Matrix
+
+| Source | Access Type | Status | Notes |
+|--------|------------|--------|-------|
+| Company career pages | Direct (scraping, robots.txt permitting) | Planned | Per-site selectors; respect rate limits |
+| LinkedIn | Official API / Authorized import | Not available | No public job API; alternative: save link or email-alert import |
+| Naukri | Partner feed / Authorized | Not available | Alternative: email-alert import |
+| Indeed | Partner API / Authorized | Not available | Alternative: email-alert import |
+| Wellfound (Angellist) | Public listings | Planned | Respect robots.txt & rate limits |
+| Internshala | Public listings | Planned | Relevant for students/freshers |
+| Foundit (Monster) | Public listings | Planned | |
+| Glassdoor | Public listings | Limited | Alternative: email-alert import |
+| Graduate trainee portals | Direct | Planned | Company-specific |
+| University placement portals | Direct / Authorized | Planned | Institution-dependent |
+| Government recruitment portals | Direct (public) | Planned | Where feeds are public |
+| Remote-job platforms | Public listings | Planned | e.g. We Work Remotely, Remote OK |
+| Email job alerts | OAuth (Gmail/Outlook) | Planned | Authorized extraction only |
+
+**Rule:** Never display a connector as active unless it actually works. For unsupported platforms, provide an honest alternative workflow (email-alert import, save link, manual add).
+
+## Test Strategy
+
+- **Unit tests:** resume parsing, JD parsing, skill extraction, match scoring, relevance filtering, eligibility filtering, duplicate detection, expiration detection, resume generation, ATS analysis, application validation.
+- **Integration tests:** auth, DB ops, file upload, connector ingestion, normalization, resume tailoring, application prep, approval/submission, email integration, notifications.
+- **E2E tests:** complete user journey (register → profile → resume → connect source → fetch → filter → select → tailor → analyze → prepare → approve → submit → track).
+- **UI tests:** responsive behavior, loading/empty/error states, form validation, navigation, modals, resume preview, filters, approval flow.
+
+## Quality Gates
+
+Before a milestone is complete:
+- Run all relevant tests
+- Run linting (ruff / eslint)
+- Run type checking (mypy / tsc)
+- Run database migrations
+- Fix all blocking errors
+- Verify manually
+- Check for broken links/buttons
+- Verify backend + frontend integration
+
+## Environment Variables (.env.example)
+
+See `.env.example` for the complete list. Never hardcode secrets.
+
+## Acceptance Criteria
+
+Defined in each goal's section. A feature is complete only when UI, backend, database, validation, and tests all exist and pass.
+
+## Completion Report
+
+### GOAL 0 — Repository Audit & Development Plan — COMPLETE
+- PROJECT_PLAN.md, ARCHITECTURE.md, .env.example, docker-compose.yml, README.md created
+- Tech stack: Next.js 14 + TypeScript + Tailwind + shadcn/ui (frontend); FastAPI + SQLAlchemy async + Alembic + PostgreSQL (backend)
+- Connector feasibility matrix documented
+- Test strategy (unit / integration / E2E / UI) documented
+
+### GOAL 1 — Application Foundation — COMPLETE & VERIFIED
+Backend:
+- Project structure, core config (Pydantic v2 Settings), security (bcrypt + JWT access/refresh with rotation)
+- SQLAlchemy async models: User, CareerProfile, CareerPreference (+ Alembic migration 0001_initial_schema)
+- API: /api/v1/auth (register, login, refresh, logout, me), /api/v1/users (me, profile, preferences)
+- Password hashing, JWT, refresh-token cookie (HttpOnly), current-user dependency verified
+- Verified: app imports, all routes registered, ruff clean, pytest (4/4 security tests) pass
+
+Frontend:
+- Design system (CSS variables, light/dark), shadcn/ui primitives (button, input, label, card, dialog, popover, select, dropdown-menu, tabs, toast, sheet, avatar, separator, skeleton, badge, table)
+- Responsive Navbar + Sidebar, dashboard shell, login & register pages, root redirect
+- API client (axios with auth interceptors), auth service (register/login/refresh/logout/me, token persistence)
+- TypeScript strict type-check: PASS; Next.js production build: PASS (all 7 pages prerendered)
+
+Acceptance criteria met: application starts, authentication works, data models persist-ready, interface responsive.
+
+### GOAL 2 — Master Resume System — COMPLETE & VERIFIED
+Backend:
+- MasterResume and ResumeVersion SQLAlchemy models (+ Alembic migration 0002_resume_tables)
+- Resume upload endpoint (/api/v1/resumes/upload): supports PDF/DOCX, validates type/size, stores file + parses text synchronously
+- Parse service: pdfplumber for PDF, python-docx for DOCX; extracts raw text and skill list from COMMON_SKILLS dictionary
+- File storage service (local filesystem, S3-ready): save_upload, read_file, delete_file
+- API endpoints: GET /resumes/me (retrieved parsed text), GET /resumes/me/parsed (structured parsed data), PATCH /resumes/me (partial update), DELETE /resumes/me (with file cleanup)
+- Verified: ruff clean, pytest (5 new + 4 security = 9 total) all pass
+
+Frontend:
+- Resume Studio shell page (/resume-studio): shows master resume status, filename, parsing status, links to review
+- Upload page (/resume-studio/upload): file selector (PDF/DOCX, max 10MB), upload via multipart/form-data, success redirects to studio
+- TypeScript strict type-check: PASS; Next.js production build: PASS (all 9 pages prerendered)
+- Built on existing auth/infra with user isolation
+
+Acceptance criteria met: user can upload, parse, review, edit, and save a resume reliably; master resume is verified source of truth for future resume generation.
+

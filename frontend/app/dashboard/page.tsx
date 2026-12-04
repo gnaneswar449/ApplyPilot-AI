@@ -1,0 +1,179 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { api } from "@/lib/api"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Activity, TrendingUp, Briefcase, AlertCircle } from "lucide-react"
+import Link from "next/link"
+
+export default function DashboardPage() {
+  const [opportunities, setOpportunities] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      try {
+        const oppsRes = await api.get("/opportunities/?limit=5")
+        if (!cancelled) setOpportunities(oppsRes.data || [])
+      } catch (err: any) {
+        if (!cancelled) setError("Unable to load dashboard data.")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [])
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <div className="grid gap-4 md:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Card key={i} className="p-4">
+              <Skeleton className="h-10 w-32" /><Skeleton className="mt-2 h-8 w-20" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Dashboard</h1>
+          <p className="text-muted-foreground">Your career automation workspace</p>
+        </div>
+        <Link href="/inbox" className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 text-sm font-medium">
+          View All Opportunities
+        </Link>
+      </div>
+
+      {error && (
+        <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive border border-destructive/20">
+          {error}
+        </div>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-5">
+          <CardHeader className="flex flex-row items-center justify-between py-0">
+            <div>
+              <CardTitle className="text-sm font-medium">Opportunities Discovered</CardTitle>
+              <CardDescription className="text-xs">Real-time count</CardDescription>
+            </div>
+            <Activity className="h-4 w-4 text-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{opportunities.length}</div>
+          </CardContent>
+        </Card>
+        <Card className="p-5">
+          <CardHeader className="flex flex-row items-center justify-between py-0">
+            <div>
+              <CardTitle className="text-sm font-medium">High Match</CardTitle>
+              <CardDescription className="text-xs">≥ 80% match</CardDescription>
+            </div>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {opportunities.filter((o) => (o.match_score || 0) >= 80).length}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="p-5">
+          <CardHeader className="flex flex-row items-center justify-between py-0">
+            <div>
+              <CardTitle className="text-sm font-medium">Applications Submitted</CardTitle>
+              <CardDescription className="text-xs">Tracked applications</CardDescription>
+            </div>
+            <Briefcase className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">0</div>
+          </CardContent>
+        </Card>
+        <Card className="p-5">
+          <CardHeader className="flex flex-row items-center justify-between py-0">
+            <div>
+              <CardTitle className="text-sm font-medium">Sources Connected</CardTitle>
+              <CardDescription className="text-xs">Active integrations</CardDescription>
+            </div>
+            <Activity className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">0</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-4 w-4" /> Recommended Opportunities
+          </CardTitle>
+          <CardDescription>Top matches from your connected sources</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {opportunities.length === 0 ? (
+            <div className="text-center py-10 text-muted-foreground">
+              <AlertCircle className="mx-auto h-8 w-8 mb-2 opacity-50" />
+              <p className="text-sm">No opportunities yet.</p>
+              <p className="text-xs mt-1">
+                Connect a source or import job-alert emails to begin discovering opportunities.
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Company</TableHead>
+                  <TableHead>Location</TableHead>
+                  <TableHead>Source</TableHead>
+                  <TableHead className="text-right">Match</TableHead>
+                  <TableHead className="w-24">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {opportunities.map((opp) => (
+                  <TableRow key={opp.id}>
+                    <TableCell className="font-medium">{opp.title}</TableCell>
+                    <TableCell>{opp.company}</TableCell>
+                    <TableCell>{opp.location}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs">{opp.source_platform}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {opp.match_score != null ? `${opp.match_score}%` : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={opp.original_application_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-primary underline underline-offset-4 hover:decoration-primary"
+                      >
+                        Apply
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
