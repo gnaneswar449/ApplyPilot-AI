@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 7 (Application Agent) — implemented; PostgreSQL integration remains pending local database access.
+**Status:** GOAL 8 (Email Job Alert Integration) — implemented; provider credentials and PostgreSQL integration remain pending local setup.
 
 ## Technology Stack
 
@@ -69,7 +69,7 @@ applypilot-ai/
 | University placement portals | Direct / Authorized | Planned | Institution-dependent |
 | Government recruitment portals | Direct (public) | Planned | Where feeds are public |
 | Remote-job platforms | Public listings | Planned | e.g. We Work Remotely, Remote OK |
-| Email job alerts | OAuth (Gmail/Outlook) | Planned | Authorized extraction only |
+| Email job alerts | OAuth (Gmail/Outlook) | Implemented; setup required | Read-only authorized extraction, user-reviewed import |
 
 **Rule:** Never display a connector as active unless it actually works. For unsupported platforms, provide an honest alternative workflow (email-alert import, save link, manual add).
 
@@ -218,4 +218,19 @@ Frontend:
 - Verified: TypeScript type-check and Next.js production build pass
 
 **Limit:** The local PostgreSQL server remains unavailable, so migration `0005` and application CRUD could not be exercised against a live database. Users submit applications on the employer site themselves after approval.
+
+### GOAL 8 — Email Job Alert Integration — IMPLEMENTED; PROVIDER SETUP PENDING
+Backend:
+- Added Gmail and Outlook OAuth authorization-code flows with one-time state, PKCE, fixed callback URLs, read-only scopes, and token refresh
+- Encrypts access and refresh tokens at rest with Fernet; supports a dedicated encryption key or a key derived from `SECRET_KEY`
+- Scans a bounded recent message set, identifies likely job-alert messages, extracts conservative listing details and HTTPS application links, and returns candidates without persisting unselected message content
+- Imports only after user review; detects duplicate listings against that user's inbox and remembers imported provider message IDs; disconnect removes stored tokens
+- Added migration `0006_email_alerts` for mailbox connections and one-time OAuth state
+- Verified: backend pytest (42 tests), changed-file Ruff, Python compile, API route registration, and offline migration generation pass
+
+Frontend:
+- Added the previously missing Integrations page with provider readiness, connect, scan, candidate review/import, duplicate notices, and disconnect controls
+- Verified: TypeScript type-check and Next.js production build pass
+
+**Setup limit:** OAuth client credentials and a live PostgreSQL service are not configured in this environment. Users must register provider OAuth applications, set the documented redirect URIs and `ENABLE_EMAIL_INTEGRATION=true`, and apply migrations before using live mailboxes. Provider consent, token refresh, and mailbox API calls were validated with unit coverage for parsing/configuration but could not be exercised against real provider accounts.
 

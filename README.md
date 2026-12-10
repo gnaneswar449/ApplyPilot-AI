@@ -173,6 +173,17 @@ npm run dev
 
 </details>
 
+### Optional Gmail and Outlook job-alert import
+
+Email connections are disabled until explicitly configured. To enable them:
+
+1. Register OAuth web-app credentials with [Google](https://developers.google.com/identity/protocols/oauth2/web-server) and enable the Gmail API. Register `http://localhost:8000/api/v1/integrations/email/gmail/callback` as an allowed redirect URI.
+2. Register a Microsoft Entra web app with delegated `Mail.Read` and `User.Read` permissions. Register `http://localhost:8000/api/v1/integrations/email/outlook/callback` as a web redirect URI. See the [authorization-code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) and [message list API](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0).
+3. Set the provider client ID and secret in `backend/.env`, set the matching redirect URI, and enable `ENABLE_EMAIL_INTEGRATION=true`. Keep provider secrets out of Git.
+4. Start the backend and PostgreSQL, then apply migrations with `alembic upgrade head`. Connect the mailbox from **Integrations**.
+
+ApplyPilot requests read-only mailbox access. It reviews recent email-alert messages, extracts possible listings, and waits for the user to approve each import. OAuth uses one-time state and PKCE; stored provider tokens are encrypted using `EMAIL_TOKEN_ENCRYPTION_KEY` or a key derived from `SECRET_KEY`. Changing `SECRET_KEY` invalidates stored encrypted tokens, so reconnect mailboxes afterward. The [Gmail message list API](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) is used only with the `gmail.readonly` scope.
+
 ## 🧪 Try the current workflow
 
 1. Create an account and sign in.
@@ -212,8 +223,9 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | 5 | Relevance scoring and eligibility explanations | ✅ MVP |
 | 6 | ATS resume studio | ✅ Implemented; database integration pending |
 | 7 | Application packet, approval, and tracking | ✅ Implemented; database migration pending |
-| 8 | Email alerts | ⏭️ Next |
-| 9–12 | More sources, tracking, career insights, and deployment quality | Planned |
+| 8 | Email job-alert import | ✅ Implemented; OAuth setup and migration pending |
+| 9 | Additional opportunity sources | ⏭️ Next |
+| 10–12 | Notifications, career insights, and deployment quality | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

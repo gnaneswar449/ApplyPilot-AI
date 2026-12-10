@@ -45,12 +45,13 @@ class Settings(BaseSettings):
     # Google OAuth
     google_client_id: str = ""
     google_client_secret: str = ""
-    google_redirect_uri: str = "http://localhost:8000/api/v1/integrations/google/callback"
+    google_redirect_uri: str = "http://localhost:8000/api/v1/integrations/email/gmail/callback"
 
     # Microsoft OAuth
     microsoft_client_id: str = ""
     microsoft_client_secret: str = ""
-    microsoft_redirect_uri: str = "http://localhost:8000/api/v1/integrations/microsoft/callback"
+    microsoft_redirect_uri: str = "http://localhost:8000/api/v1/integrations/email/outlook/callback"
+    email_token_encryption_key: str = ""
 
     # Email / SMTP
     smtp_host: str = ""
