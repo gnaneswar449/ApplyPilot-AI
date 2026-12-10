@@ -11,15 +11,19 @@ from app.models.opportunity import Opportunity
 
 
 class FakeResult:
-    def __init__(self, count=0, rows=None):
+    def __init__(self, count=0, rows=None, item=None):
         self.count = count
         self.rows = rows or []
+        self.item = item
 
     def scalar_one(self):
         return self.count
 
     def all(self):
         return self.rows
+
+    def scalar_one_or_none(self):
+        return self.item
 
 
 class FakeSession:
@@ -29,8 +33,8 @@ class FakeSession:
 
     async def execute(self, statement):
         self.statements.append(statement)
-        if len(self.statements) == 1:
-            return FakeResult(count=1)
+        if len(self.statements) <= 3:
+            return FakeResult(item=None)
         return FakeResult(rows=[(self.opportunity, "fresh")])
 
 
@@ -83,7 +87,7 @@ async def test_list_opportunities_returns_page_and_builds_filters():
     assert page["total"] == 1
     assert page["items"][0]["title"] == "Platform Engineer"
     assert page["items"][0]["freshness_status"] == "fresh"
-    statement = str(session.statements[1].compile(dialect=postgresql.dialect())).lower()
+    statement = str(session.statements[3].compile(dialect=postgresql.dialect())).lower()
     assert "ilike" in statement
     assert "is_duplicate is false" in statement
     assert "last_verified_date" in statement

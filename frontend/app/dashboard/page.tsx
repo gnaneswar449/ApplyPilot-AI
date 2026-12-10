@@ -18,7 +18,7 @@ export default function DashboardPage() {
     let cancelled = false
     async function load() {
       try {
-        const oppsRes = await api.get("/opportunities/?limit=5")
+        const oppsRes = await api.get("/opportunities/?limit=5&sort=match")
         if (!cancelled) setOpportunities(oppsRes.data.items || [])
       } catch (err: any) {
         if (!cancelled) setError("Unable to load dashboard data.")

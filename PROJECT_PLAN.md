@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 4 (Unified Opportunity Inbox) — implementation complete; live migration apply pending local database access.
+**Status:** GOAL 5 (Automated Relevance Filtering) — scoring implementation complete; PostgreSQL integration remains pending local database access.
 
 ## Technology Stack
 
@@ -171,4 +171,21 @@ Frontend:
 - Verified: TypeScript type-check and Next.js production build pass
 
 **Environment limitation:** No PostgreSQL server is listening locally and the Docker daemon is stopped, so migration `0004` could not be applied to a live database here. Run `alembic upgrade head` from `backend/` before using the new filters against a database.
+
+### GOAL 5 — Automated Relevance Filtering — IMPLEMENTED; DATABASE INTEGRATION PENDING
+Backend:
+- Replaced the broken placeholder relevance filter with deterministic, profile-based scoring across skills, target role, location, work mode, employment type, industry, experience level, and education where data is available
+- Merges career profile, career preferences, and parsed master-resume skills without inventing missing candidate facts
+- Returns component scores and plain-language explanations; unavailable evidence yields an unknown score and `needs_review`
+- Honors the user's minimum match threshold, hides explicitly excluded companies/roles by default, and allows inspection of excluded results
+- Inbox API supports best-match sorting, minimum score, and eligibility-status filtering
+- Verified: backend pytest (25 tests total), changed-file Ruff checks, Python compile, OpenAPI generation, and frontend TypeScript type-check all pass
+
+Frontend:
+- Inbox shows match score and preference-based status; score details are available from the explanation tooltip
+- Users can filter by minimum score and eligibility state or sort by best match
+- Dashboard orders its recommended opportunities by match score
+- Verified: Next.js production build passes
+
+**Limit:** Matching is deterministic and based only on profile and listing fields that are present. It is guidance, not a guarantee of hiring eligibility. Live PostgreSQL verification remains pending because the database service is unavailable in this environment.
 

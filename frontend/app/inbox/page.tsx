@@ -23,6 +23,10 @@ type Opportunity = {
   freshness_status: "fresh" | "stale" | "unknown"
   is_duplicate: boolean
   duplicate_of_id: string | null
+  match_score: number | null
+  match_explanation: string | null
+  score_breakdown: Record<string, number>
+  eligibility_status: "eligible" | "needs_review" | "ineligible"
 }
 
 type OpportunityPage = {
@@ -47,6 +51,8 @@ export default function InboxPage() {
   const [workMode, setWorkMode] = useState("")
   const [employmentType, setEmploymentType] = useState("")
   const [freshness, setFreshness] = useState("")
+  const [minimumScore, setMinimumScore] = useState("")
+  const [eligibility, setEligibility] = useState("")
   const [sort, setSort] = useState("recent")
   const [includeDuplicates, setIncludeDuplicates] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -80,6 +86,8 @@ export default function InboxPage() {
       if (workMode) params.set("work_mode", workMode)
       if (employmentType) params.set("employment_type", employmentType)
       if (freshness) params.set("freshness", freshness)
+      if (minimumScore) params.set("minimum_score", minimumScore)
+      if (eligibility) params.set("eligibility", eligibility)
       if (includeDuplicates) params.set("include_duplicates", "true")
 
       try {
@@ -102,7 +110,7 @@ export default function InboxPage() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [query, company, location, source, workMode, employmentType, freshness, sort, includeDuplicates, offset, reloadKey])
+  }, [query, company, location, source, workMode, employmentType, freshness, minimumScore, eligibility, sort, includeDuplicates, offset, reloadKey])
 
   async function syncRemoteOk() {
     setSyncing(true)
@@ -129,6 +137,8 @@ export default function InboxPage() {
     setWorkMode("")
     setEmploymentType("")
     setFreshness("")
+    setMinimumScore("")
+    setEligibility("")
     setSort("recent")
     setIncludeDuplicates(false)
     setOffset(0)
@@ -161,6 +171,7 @@ export default function InboxPage() {
           <p className="mb-1 text-sm font-medium text-primary">YOUR OPPORTUNITY PIPELINE</p>
           <h1 className="text-3xl font-semibold tracking-tight">Opportunity Inbox</h1>
           <p className="mt-2 text-muted-foreground">Search, compare, and revisit jobs collected from your sources.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Match scores use the profile details you provide; confirm requirements on the original listing.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <input aria-label="Remote OK tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Sync tags: python, design" className={inputClass} />
@@ -190,7 +201,9 @@ export default function InboxPage() {
             <label><span className="sr-only">Work mode</span><select value={workMode} onChange={(event) => changeFilter(setWorkMode, event.target.value)} className={inputClass}><option value="">Any work mode</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
             <label><span className="sr-only">Employment type</span><select value={employmentType} onChange={(event) => changeFilter(setEmploymentType, event.target.value)} className={inputClass}><option value="">Any employment type</option><option value="full-time">Full-time</option><option value="part-time">Part-time</option><option value="contract">Contract</option><option value="internship">Internship</option></select></label>
             <label><span className="sr-only">Listing freshness</span><select value={freshness} onChange={(event) => changeFilter(setFreshness, event.target.value)} className={inputClass}><option value="">Any freshness</option><option value="fresh">Verified within 7 days</option><option value="stale">Needs refresh</option><option value="unknown">Not verified</option></select></label>
-            <label><span className="sr-only">Sort opportunities</span><select value={sort} onChange={(event) => changeFilter(setSort, event.target.value)} className={inputClass}><option value="recent">Recently posted</option><option value="oldest">Oldest posted</option><option value="verified">Recently verified</option><option value="company">Company A–Z</option><option value="title">Role A–Z</option></select></label>
+            <label><span className="sr-only">Minimum match score</span><select value={minimumScore} onChange={(event) => changeFilter(setMinimumScore, event.target.value)} className={inputClass}><option value="">Profile minimum score</option><option value="40">At least 40%</option><option value="60">At least 60%</option><option value="80">At least 80%</option></select></label>
+            <label><span className="sr-only">Eligibility status</span><select value={eligibility} onChange={(event) => changeFilter(setEligibility, event.target.value)} className={inputClass}><option value="">Recommended and review</option><option value="eligible">Eligible by preferences</option><option value="needs_review">Needs profile review</option><option value="ineligible">Excluded by preferences</option></select></label>
+            <label><span className="sr-only">Sort opportunities</span><select value={sort} onChange={(event) => changeFilter(setSort, event.target.value)} className={inputClass}><option value="recent">Recently posted</option><option value="match">Best match</option><option value="oldest">Oldest posted</option><option value="verified">Recently verified</option><option value="company">Company A–Z</option><option value="title">Role A–Z</option></select></label>
           </div>
           <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={includeDuplicates} onChange={(event) => { setIncludeDuplicates(event.target.checked); setOffset(0) }} className="h-4 w-4 rounded border-input accent-primary" />Show detected duplicates</label>
@@ -208,18 +221,21 @@ export default function InboxPage() {
           {opportunities.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground">
               <AlertCircle className="mx-auto mb-3 h-8 w-8 opacity-50" />
-              <p className="font-medium text-foreground">{total === 0 && (query || company || location || source || workMode || employmentType || freshness) ? "No roles match these filters" : "Your inbox is ready for its first roles"}</p>
-              <p className="mt-1 text-sm">{total === 0 && (query || company || location || source || workMode || employmentType || freshness) ? "Try widening your search or clearing some filters." : "Sync Remote OK above to bring in current remote opportunities."}</p>
+              <p className="font-medium text-foreground">{total === 0 && (query || company || location || source || workMode || employmentType || freshness || minimumScore || eligibility) ? "No roles match these filters" : "Your inbox is ready for its first roles"}</p>
+              <p className="mt-1 text-sm">{total === 0 && (query || company || location || source || workMode || employmentType || freshness || minimumScore || eligibility) ? "Try widening your search or clearing some filters." : "Sync Remote OK above to bring in current remote opportunities."}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead>Location</TableHead><TableHead>Work mode</TableHead><TableHead>Employment</TableHead><TableHead>Source & freshness</TableHead><TableHead className="w-20 text-right">Open</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead>Location</TableHead><TableHead>Match</TableHead><TableHead>Eligibility</TableHead><TableHead>Work mode</TableHead><TableHead>Source & freshness</TableHead><TableHead className="w-20 text-right">Open</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {opportunities.map((opp) => (
                     <TableRow key={opp.id} id={`opportunity-${opp.id}`}>
                       <TableCell className="min-w-48 font-medium"><div>{opp.title}</div>{opp.is_duplicate && <Badge variant="secondary" className="mt-1" title={opp.duplicate_of_id ? `Duplicate of ${opp.duplicate_of_id}` : undefined}>Duplicate</Badge>}</TableCell>
-                      <TableCell>{opp.company}</TableCell><TableCell>{opp.location}</TableCell><TableCell className="capitalize">{opp.work_mode}</TableCell><TableCell className="capitalize">{opp.employment_type.replaceAll("-", " ")}</TableCell>
+                      <TableCell>{opp.company}</TableCell><TableCell>{opp.location}</TableCell>
+                      <TableCell title={opp.match_explanation || undefined}><Badge variant={opp.match_score != null && opp.match_score >= 80 ? "default" : "outline"}>{opp.match_score == null ? "Add profile" : `${opp.match_score}%`}</Badge></TableCell>
+                      <TableCell><Badge variant={opp.eligibility_status === "eligible" ? "secondary" : opp.eligibility_status === "ineligible" ? "destructive" : "outline"}>{opp.eligibility_status.replaceAll("_", " ")}</Badge></TableCell>
+                      <TableCell className="capitalize">{opp.work_mode}</TableCell>
                       <TableCell><div className="flex flex-col items-start gap-1"><Badge variant="outline">{opp.source_platform}</Badge><span className={`text-xs ${opp.freshness_status === "stale" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>{opp.freshness_status === "fresh" ? "Verified recently" : opp.freshness_status === "stale" ? "Needs refresh" : "Not verified"}</span></div></TableCell>
                       <TableCell className="text-right"><Link href={opp.original_application_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">View</Link></TableCell>
                     </TableRow>

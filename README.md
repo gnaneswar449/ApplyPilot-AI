@@ -33,7 +33,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI is under active, milestone-based development. **Goal 4, the Unified Opportunity Inbox, is implemented; its new database migration still needs to be applied in an environment with PostgreSQL available.** More of the job-search journey remains on the roadmap.
+ApplyPilot AI is under active, milestone-based development. **Goal 5, Automated Relevance Filtering, is implemented; Goal 4's database migration still needs to be applied in an environment with PostgreSQL available.** More of the job-search journey remains on the roadmap.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
@@ -42,10 +42,10 @@ ApplyPilot AI is under active, milestone-based development. **Goal 4, the Unifie
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
-| Explainable job matching | 🛠️ Planned | Match scores and eligibility explanations are not active yet |
+| Explainable job matching | ✅ MVP | Profile-based scores and reasons; confirm requirements on the original listing |
 | Resume tailoring and application tracking | 🛠️ Planned | Future milestones; no automatic application submission is offered today |
 
-> **Source transparency:** Remote OK is the first active connector. Other job platforms are not shown as connected until a working, authorized integration is available. Listings link back to their original Remote OK page.
+> **Source and match transparency:** Remote OK is the first active connector. Other job platforms are not shown as connected until a working, authorized integration is available. Match scores use only available profile and listing data; they do not guarantee hiring eligibility. Listings link back to their original Remote OK page.
 
 ## 🧭 How it fits together
 
@@ -178,7 +178,8 @@ npm run dev
 1. Create an account and sign in.
 2. Upload a PDF or DOCX from **Resume Studio** and confirm its parsing status.
 3. Open **Opportunity Inbox** and select **Sync Remote OK**. Add optional comma-separated tags such as `python, design` to narrow the feed.
-4. Search, filter, sort, or page through the imported listings. Use **View** to open a job's original source page.
+4. Add skills and job preferences to your profile, then sort by match score or filter by score and eligibility state.
+5. Search, filter, or page through the imported listings. Use **View** to open a job's original source page.
 
 Parsed resume data is available from the authenticated resume API; an in-app review and editing screen is still on the roadmap. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
 
@@ -206,9 +207,10 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | --- | --- | :---: |
 | 0–2 | Repository foundation, authentication, and master resume | ✅ Complete |
 | 3 | Connector framework and first working source | ✅ Complete |
-| 4 | Searchable, filterable opportunity inbox | ⏭️ Next |
-| 5 | Relevance scoring and eligibility explanations | Planned |
-| 6–8 | Resume studio, application preparation, and email alerts | Planned |
+| 4 | Searchable, filterable opportunity inbox | ✅ Implemented; database migration pending |
+| 5 | Relevance scoring and eligibility explanations | ✅ MVP |
+| 6 | ATS resume studio | ⏭️ Next |
+| 7–8 | Application preparation and email alerts | Planned |
 | 9–12 | More sources, tracking, career insights, and deployment quality | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
