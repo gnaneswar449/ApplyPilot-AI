@@ -33,7 +33,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI is under active, milestone-based development. **Goals 5–10 are implemented in code; live database integration and provider setup still need to be completed in an environment with PostgreSQL and configured credentials.** Goals 11–12 remain on the roadmap.
+ApplyPilot AI is under active, milestone-based development. **Goals 5–11 are implemented in code; live database integration and provider setup still need to be completed in an environment with PostgreSQL and configured credentials.** Goal 12 covers deployment and end-to-end readiness.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
@@ -48,6 +48,7 @@ ApplyPilot AI is under active, milestone-based development. **Goals 5–10 are i
 | Job alert email import | ✅ Ready to configure | Connect Gmail or Outlook with read-only OAuth and review matches before import |
 | Public job sources | ✅ Ready | Sync Remote OK, We Work Remotely, and Jobicy with original listing attribution |
 | Notifications and daily digest | ✅ Implemented | Review in-app deadline reminders and digests; optional email needs SMTP and a daily scheduler |
+| Career Intelligence | ✅ MVP | Compare role requirements with profile/resume evidence, prioritize skills, and practice generated interview prompts |
 
 > **Source and match transparency:** Public sources remain attributed and listings link back to their original pages. Match scores use only available profile and listing data; they do not guarantee hiring eligibility. Email providers are accessed only after user authorization, and imported matches require user review.
 
@@ -244,8 +245,8 @@ For production, schedule this command with the platform's scheduler (for example
 | 8 | Email job-alert import | ✅ Implemented; OAuth setup required |
 | 9 | Additional opportunity sources | ✅ Implemented |
 | 10 | Notifications and application tracker | ✅ Implemented; schedule daily task for digests |
-| 11 | Career intelligence | 🔜 Next |
-| 12 | Final quality and deployment | Planned |
+| 11 | Career intelligence | ✅ Implemented; deterministic analysis from saved evidence |
+| 12 | Agent workflow, final quality, and deployment | 🔜 Next |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

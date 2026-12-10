@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 10 (Notifications & Application Tracker) — implemented; PostgreSQL migrations remain pending local setup.
+**Status:** GOAL 11 (Career Intelligence) — implemented; PostgreSQL migrations remain pending local setup.
 
 ## Technology Stack
 
@@ -265,4 +265,18 @@ Frontend:
 - Added a live unread badge in desktop navigation and mobile menu; dashboard now shows tracked active applications and unread notifications
 
 **Operations limit:** Run `python -m app.tasks.daily_digest` once daily from `backend/` using the API's environment and database. This task is intentionally scheduler-driven rather than silently starting a second worker inside the web process. Email digests require SMTP configuration. The PostgreSQL service is unavailable here, so migration application and database-backed delivery could not be integration-tested.
+
+### GOAL 11 — Career Intelligence — IMPLEMENTED; DATABASE INTEGRATION PENDING
+Backend:
+- Added authenticated `POST /api/v1/insights/analyze` to compare a pasted role description and/or up to ten user-owned saved opportunities with that user's profile skills and parsed master resume
+- Added conservative, token-boundary skill matching, per-role coverage, cross-role learning priorities, and interview practice prompts derived from the explicit requirements and evidence
+- Added top saved opportunity recommendations using existing profile-based match scores; selected opportunity IDs are validated against the current user's records
+- Analysis is deterministic and stateless; the service does not fabricate experience, qualifications, course providers, or a probability of hiring
+- Verified: backend pytest (55 tests), full Ruff, compile, API route registration, frontend type-check, and Next.js production build pass
+
+Frontend:
+- Added the Career Intelligence workspace with saved-role selection, job-description analysis, evidence coverage, skill gaps, learning priorities, interview prompts, and recommended roles
+- Added input limits and clear empty/error states; user can inspect and update the source profile/resume from the page
+
+**Limit:** The skill catalog is intentionally bounded by the current resume parser vocabulary plus user-declared skills. Coverage means “found in available profile/resume evidence,” not a validated proficiency level. Database-backed owner-isolation and live opportunities need a configured PostgreSQL deployment to exercise end to end.
 
