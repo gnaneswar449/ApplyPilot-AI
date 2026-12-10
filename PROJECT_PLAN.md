@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 6 (ATS Resume Studio) — implemented; PostgreSQL integration remains pending local database access.
+**Status:** GOAL 7 (Application Agent) — implemented; PostgreSQL integration remains pending local database access.
 
 ## Technology Stack
 
@@ -202,4 +202,20 @@ Frontend:
 - Implemented the previously broken review link as an interactive Resume Studio with job-description analysis, tailored-version creation, editable preview, saved variant history, ATS checklist, and TXT export
 
 **Limits:** ATS checks are transparent guidance, not a hiring prediction. Export currently supports TXT. A live PostgreSQL database is unavailable, so persistence routes could not be integration-tested against the database; the existing Goal 4 migration is also still pending application.
+
+### GOAL 7 — Application Agent — IMPLEMENTED; DATABASE MIGRATION PENDING
+Backend:
+- Added a user-scoped application packet model and Alembic migration `0005_job_applications`, linking packets to saved opportunities and optional tailored resume versions
+- Packet preparation drafts a cover letter from user-provided profile summary and resume skills, with editable form answers and private notes; missing facts are left out
+- Added packet list/detail/edit endpoints, an explicit approval action, and validated status transitions for approved, submitted, interview, rejected, and withdrawn states
+- Submission time is recorded only when the user marks the application submitted; no automated employer-site submission is performed
+- Verified: backend pytest (38 tests), changed-file Ruff, Python compile, API route/model registration, and offline Alembic generation pass
+
+Frontend:
+- Inbox offers **Prepare** to create a packet for a saved opportunity
+- Application packet page lets users review/edit cover letters, answers, notes, and linked resume versions, then explicitly approve the packet
+- Application tracker records user-reported submission and outcome updates, with links back to the employer's original application page
+- Verified: TypeScript type-check and Next.js production build pass
+
+**Limit:** The local PostgreSQL server remains unavailable, so migration `0005` and application CRUD could not be exercised against a live database. Users submit applications on the employer site themselves after approval.
 

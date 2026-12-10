@@ -19,6 +19,7 @@ from app.core.database import Base  # noqa: E402
 import app.models.user  # noqa: E402,F401
 import app.models.profile  # noqa: E402,F401
 import app.models.opportunity  # noqa: E402,F401
+import app.models.resume  # noqa: E402,F401
 
 # this is the Alembic Config object
 config = context.config

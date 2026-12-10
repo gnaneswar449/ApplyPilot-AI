@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Activity, AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal } from "lucide-react"
 import { api } from "@/lib/api"
 import { Badge } from "@/components/ui/badge"
@@ -40,6 +41,7 @@ const PAGE_SIZE = 20
 const inputClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 export default function InboxPage() {
+  const router = useRouter()
   const [opportunities, setOpportunities] = useState<Opportunity[]>([])
   const [sourceOptions, setSourceOptions] = useState<string[]>([])
   const [total, setTotal] = useState(0)
@@ -61,6 +63,7 @@ export default function InboxPage() {
   const [syncing, setSyncing] = useState(false)
   const [syncNotice, setSyncNotice] = useState("")
   const [tags, setTags] = useState("")
+  const [preparingId, setPreparingId] = useState("")
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -126,6 +129,19 @@ export default function InboxPage() {
       setError("Remote OK could not be synced. Check your connection and try again.")
     } finally {
       setSyncing(false)
+    }
+  }
+
+  async function prepareApplication(opportunityId: string) {
+    setPreparingId(opportunityId)
+    setError("")
+    try {
+      const response = await api.post<{ id: string }>("/applications/", { opportunity_id: opportunityId })
+      router.push(`/applications/${response.data.id}`)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || "Could not prepare this application packet.")
+    } finally {
+      setPreparingId("")
     }
   }
 
@@ -227,7 +243,7 @@ export default function InboxPage() {
           ) : (
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead>Location</TableHead><TableHead>Match</TableHead><TableHead>Eligibility</TableHead><TableHead>Work mode</TableHead><TableHead>Source & freshness</TableHead><TableHead className="w-20 text-right">Open</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead>Location</TableHead><TableHead>Match</TableHead><TableHead>Eligibility</TableHead><TableHead>Work mode</TableHead><TableHead>Source & freshness</TableHead><TableHead>Apply</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {opportunities.map((opp) => (
                     <TableRow key={opp.id} id={`opportunity-${opp.id}`}>
@@ -237,7 +253,7 @@ export default function InboxPage() {
                       <TableCell><Badge variant={opp.eligibility_status === "eligible" ? "secondary" : opp.eligibility_status === "ineligible" ? "destructive" : "outline"}>{opp.eligibility_status.replaceAll("_", " ")}</Badge></TableCell>
                       <TableCell className="capitalize">{opp.work_mode}</TableCell>
                       <TableCell><div className="flex flex-col items-start gap-1"><Badge variant="outline">{opp.source_platform}</Badge><span className={`text-xs ${opp.freshness_status === "stale" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>{opp.freshness_status === "fresh" ? "Verified recently" : opp.freshness_status === "stale" ? "Needs refresh" : "Not verified"}</span></div></TableCell>
-                      <TableCell className="text-right"><Link href={opp.original_application_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">View</Link></TableCell>
+                      <TableCell><div className="flex items-center gap-3"><Link href={opp.original_application_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">Source</Link><button type="button" onClick={() => prepareApplication(opp.id)} disabled={preparingId === opp.id} className="whitespace-nowrap rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50">{preparingId === opp.id ? "Preparing…" : "Prepare"}</button></div></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

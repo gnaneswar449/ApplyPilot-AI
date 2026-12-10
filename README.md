@@ -179,9 +179,10 @@ npm run dev
 2. Upload a PDF or DOCX from **Resume Studio** and confirm its parsing status.
 3. Open **Opportunity Inbox** and select **Sync Remote OK**. Add optional comma-separated tags such as `python, design` to narrow the feed.
 4. Add skills and job preferences to your profile, then sort by match score or filter by score and eligibility state.
-5. Search, filter, or page through the imported listings. Use **View** to open a job's original source page.
+5. Search, filter, or page through the imported listings. Use **Source** to open a job's original listing or **Prepare** to start an application packet.
+6. In the application packet, review the drafted cover letter, add verified form answers, select a resume version, and explicitly approve it. Open the employer's site yourself, then mark the packet submitted and track outcomes from **Applications**.
 
-Open **Resume Studio → Review extracted data** to analyze a job description, create a source-preserving role version, edit it, review ATS guidance, browse saved versions, and export a plain-text file. Tailoring is deterministic: it surfaces skills detected in the source resume and keeps the original resume text intact. Review every generated version before applying. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
+Open **Resume Studio → Review extracted data** to analyze a job description, create a source-preserving role version, edit it, review ATS guidance, browse saved versions, and export a plain-text file. Tailoring and packet drafting are deterministic: they use facts detected in your profile and source resume and leave out missing information. Review every generated version before applying. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
 
 ## 🧑‍💻 Developer workflow
 
@@ -210,8 +211,9 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | 4 | Searchable, filterable opportunity inbox | ✅ Implemented; database migration pending |
 | 5 | Relevance scoring and eligibility explanations | ✅ MVP |
 | 6 | ATS resume studio | ✅ Implemented; database integration pending |
-| 7 | Application preparation and approval workflow | ⏭️ Next |
-| 8–12 | Email alerts, more sources, tracking, career insights, and deployment quality | Planned |
+| 7 | Application packet, approval, and tracking | ✅ Implemented; database migration pending |
+| 8 | Email alerts | ⏭️ Next |
+| 9–12 | More sources, tracking, career insights, and deployment quality | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 
