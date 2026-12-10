@@ -1,11 +1,13 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.api.deps import get_db_session, CurrentUser
-from app.models.resume import MasterResume
+from app.models.resume import MasterResume, ResumeVersion
 from app.services.file_storage import save_upload, delete_file
 from app.services.resume_parser import extract_text, extract_sections, ParsedResume
 from app.schemas.resume import (
@@ -13,8 +15,13 @@ from app.schemas.resume import (
     ResumeUploadResponse,
     ParsedResumeData,
     MasterResumeUpdate,
+    ResumeAnalysisRequest,
+    ResumeTailorRequest,
+    ResumeVersionOut,
+    ResumeVersionUpdate,
 )
 from app.core.config import settings
+from app.services.resume_studio import analyze_resume, build_tailored_resume
 
 router = APIRouter()
 
@@ -147,3 +154,134 @@ async def delete_my_resume(
     await db.delete(current_user.master_resume)
     await db.commit()
     return None
+
+
+async def _get_master_resume(db: AsyncSession, user_id: UUID) -> MasterResume:
+    result = await db.execute(
+        select(MasterResume).where(
+            MasterResume.user_id == user_id,
+            MasterResume.deleted_at.is_(None),
+        )
+    )
+    master = result.scalar_one_or_none()
+    if not master or not master.extracted_text:
+        raise HTTPException(status_code=404, detail="Upload a parsed master resume first")
+    return master
+
+
+@router.post("/analyze")
+async def analyze_my_resume(
+    request: ResumeAnalysisRequest,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    return analyze_resume(master.extracted_text or "", request.job_description)
+
+
+@router.get("/versions", response_model=list[ResumeVersionOut])
+async def list_resume_versions(
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    result = await db.execute(
+        select(ResumeVersion)
+        .where(ResumeVersion.master_resume_id == master.id, ResumeVersion.deleted_at.is_(None))
+        .order_by(ResumeVersion.created_at.desc())
+    )
+    return result.scalars().all()
+
+
+@router.post("/tailor", response_model=ResumeVersionOut, status_code=status.HTTP_201_CREATED)
+async def create_tailored_resume(
+    request: ResumeTailorRequest,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    rendered_text, analysis = build_tailored_resume(
+        master.extracted_text or "", request.target_role, request.company, request.job_description
+    )
+    requested = analysis["requested_keywords"]
+    match_score = round(len(analysis["matched_keywords"]) / len(requested) * 100) if requested else None
+    version = ResumeVersion(
+        master_resume_id=master.id,
+        title=f"{request.target_role.strip()} · {request.company.strip()}".strip(" ·"),
+        content={
+            "target_role": request.target_role.strip(),
+            "company": request.company.strip(),
+            "job_description": request.job_description,
+            "ats_analysis": analysis,
+            "source_resume_id": str(master.id),
+        },
+        rendered_text=rendered_text,
+        match_score=match_score,
+        is_master=False,
+        export_status="ready",
+    )
+    db.add(version)
+    await db.commit()
+    await db.refresh(version)
+    return version
+
+
+@router.get("/versions/{version_id}", response_model=ResumeVersionOut)
+async def get_resume_version(
+    version_id: UUID,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    result = await db.execute(
+        select(ResumeVersion).where(
+            ResumeVersion.id == version_id,
+            ResumeVersion.master_resume_id == master.id,
+            ResumeVersion.deleted_at.is_(None),
+        )
+    )
+    version = result.scalar_one_or_none()
+    if not version:
+        raise HTTPException(status_code=404, detail="Resume version not found")
+    return version
+
+
+@router.put("/versions/{version_id}", response_model=ResumeVersionOut)
+async def update_resume_version(
+    version_id: UUID,
+    request: ResumeVersionUpdate,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    result = await db.execute(
+        select(ResumeVersion).where(
+            ResumeVersion.id == version_id,
+            ResumeVersion.master_resume_id == master.id,
+            ResumeVersion.deleted_at.is_(None),
+        )
+    )
+    version = result.scalar_one_or_none()
+    if not version:
+        raise HTTPException(status_code=404, detail="Resume version not found")
+    version.title = request.title.strip()
+    version.rendered_text = request.rendered_text.strip()
+    job_description = version.content.get("job_description", "")
+    version.content = {**version.content, "ats_analysis": analyze_resume(version.rendered_text, job_description)}
+    await db.commit()
+    await db.refresh(version)
+    return version
+
+
+@router.get("/versions/{version_id}/export")
+async def export_resume_version(
+    version_id: UUID,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    version = await get_resume_version(version_id, current_user, db)
+    return Response(
+        content=version.rendered_text or "",
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="applypilot-resume.txt"'},
+    )

@@ -181,7 +181,7 @@ npm run dev
 4. Add skills and job preferences to your profile, then sort by match score or filter by score and eligibility state.
 5. Search, filter, or page through the imported listings. Use **View** to open a job's original source page.
 
-Parsed resume data is available from the authenticated resume API; an in-app review and editing screen is still on the roadmap. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
+Open **Resume Studio → Review extracted data** to analyze a job description, create a source-preserving role version, edit it, review ATS guidance, browse saved versions, and export a plain-text file. Tailoring is deterministic: it surfaces skills detected in the source resume and keeps the original resume text intact. Review every generated version before applying. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
 
 ## 🧑‍💻 Developer workflow
 
@@ -209,9 +209,9 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | 3 | Connector framework and first working source | ✅ Complete |
 | 4 | Searchable, filterable opportunity inbox | ✅ Implemented; database migration pending |
 | 5 | Relevance scoring and eligibility explanations | ✅ MVP |
-| 6 | ATS resume studio | ⏭️ Next |
-| 7–8 | Application preparation and email alerts | Planned |
-| 9–12 | More sources, tracking, career insights, and deployment quality | Planned |
+| 6 | ATS resume studio | ✅ Implemented; database integration pending |
+| 7 | Application preparation and approval workflow | ⏭️ Next |
+| 8–12 | Email alerts, more sources, tracking, career insights, and deployment quality | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

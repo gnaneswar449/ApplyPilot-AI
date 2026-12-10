@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 5 (Automated Relevance Filtering) — scoring implementation complete; PostgreSQL integration remains pending local database access.
+**Status:** GOAL 6 (ATS Resume Studio) — implemented; PostgreSQL integration remains pending local database access.
 
 ## Technology Stack
 
@@ -188,4 +188,18 @@ Frontend:
 - Verified: Next.js production build passes
 
 **Limit:** Matching is deterministic and based only on profile and listing fields that are present. It is guidance, not a guarantee of hiring eligibility. Live PostgreSQL verification remains pending because the database service is unavailable in this environment.
+
+### GOAL 6 — ATS Resume Studio — IMPLEMENTED; DATABASE INTEGRATION PENDING
+Backend:
+- Added deterministic ATS checks for contact details, common resume sections, readable text length, and overlap with job-description skills; results include passed checks, matched terms, and terms to review
+- Added authenticated endpoints to analyze the master resume, create/list/read/edit user-scoped tailored versions, and export a version as plain text
+- Tailored versions retain the full original resume text and add only role targeting and skills detected in that source; no LLM or unsupported candidate claims are introduced
+- Existing `resume_versions` schema supports the feature; no new migration was needed
+- Added unit coverage for skill boundaries, ATS reporting, and source preservation
+- Verified: backend pytest (28 tests), changed-file Ruff, Python compile, API route registration, Alembic offline SQL generation, frontend type-check, and Next.js production build pass
+
+Frontend:
+- Implemented the previously broken review link as an interactive Resume Studio with job-description analysis, tailored-version creation, editable preview, saved variant history, ATS checklist, and TXT export
+
+**Limits:** ATS checks are transparent guidance, not a hiring prediction. Export currently supports TXT. A live PostgreSQL database is unavailable, so persistence routes could not be integration-tested against the database; the existing Goal 4 migration is also still pending application.
 

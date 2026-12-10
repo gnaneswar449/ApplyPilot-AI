@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MasterResumeBase(BaseModel):
@@ -49,3 +49,31 @@ class MasterResumeUpdate(BaseModel):
     projects: Optional[List[Any]] = None
     certifications: Optional[List[str]] = None
     parsing_status: Optional[str] = None
+
+
+class ResumeTailorRequest(BaseModel):
+    target_role: str = Field(min_length=2, max_length=120)
+    company: str = Field(default="", max_length=120)
+    job_description: str = Field(min_length=40, max_length=12000)
+
+
+class ResumeAnalysisRequest(BaseModel):
+    job_description: str = Field(default="", max_length=12000)
+
+
+class ResumeVersionUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    rendered_text: str = Field(min_length=1, max_length=30000)
+
+
+class ResumeVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    content: dict[str, Any]
+    rendered_text: Optional[str]
+    match_score: Optional[int]
+    is_master: bool
+    created_at: datetime
+    updated_at: datetime
