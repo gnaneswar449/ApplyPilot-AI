@@ -21,6 +21,7 @@ import app.models.profile  # noqa: E402,F401
 import app.models.opportunity  # noqa: E402,F401
 import app.models.resume  # noqa: E402,F401
 import app.models.email  # noqa: E402,F401
+import app.models.notification  # noqa: E402,F401
 
 # this is the Alembic Config object
 config = context.config

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, users, resumes, connectors, opportunities, applications, email_integrations
+from app.api.v1.endpoints import auth, users, resumes, connectors, opportunities, applications, email_integrations, notifications
 
 api_router = APIRouter()
 
@@ -11,3 +11,4 @@ api_router.include_router(connectors.router, prefix="/connectors", tags=["connec
 api_router.include_router(opportunities.router, prefix="/opportunities", tags=["opportunities"])
 api_router.include_router(applications.router, prefix="/applications", tags=["applications"])
 api_router.include_router(email_integrations.router, prefix="/integrations/email", tags=["email integrations"])
+api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])

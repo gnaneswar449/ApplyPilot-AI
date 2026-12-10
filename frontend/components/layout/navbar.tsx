@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Menu,
   LayoutDashboard,
@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { authService } from "@/lib/auth"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { api } from "@/lib/api"
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -33,9 +34,25 @@ const NAV_ITEMS = [
 ]
 
 export function Navbar() {
-  const [open, setOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
   const pathname = usePathname()
   const router = useRouter()
+
+  useEffect(() => {
+    let cancelled = false
+    const loadCount = async () => {
+      if (!localStorage.getItem("access_token")) return
+      try {
+        const response = await api.get("/notifications/unread-count")
+        if (!cancelled) setUnreadCount(response.data.count || 0)
+      } catch {
+        if (!cancelled) setUnreadCount(0)
+      }
+    }
+    loadCount()
+    const interval = window.setInterval(loadCount, 60_000)
+    return () => { cancelled = true; window.clearInterval(interval) }
+  }, [pathname])
 
   const handleLogout = async () => {
     await authService.logout()
@@ -79,10 +96,13 @@ export function Navbar() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setOpen(true)}
+            asChild
             className="hidden md:block flex items-center gap-2"
           >
-            <Bell className="h-4 w-4" /> Notifications
+            <Link href="/notifications" className="relative flex items-center gap-2">
+              <Bell className="h-4 w-4" /> Notifications
+              {unreadCount > 0 && <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+            </Link>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -91,17 +111,13 @@ export function Navbar() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleLogout}>
-                <LogOut className="h-4 w-4 mr-2" /> Sign out
-              </DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/notifications"><Bell className="h-4 w-4 mr-2" /> Notifications {unreadCount > 0 ? `(${unreadCount})` : ""}</Link></DropdownMenuItem>
+              <DropdownMenuItem onClick={handleLogout}><LogOut className="h-4 w-4 mr-2" /> Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
 
-      {open && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
-      )}
     </nav>
   )
 }

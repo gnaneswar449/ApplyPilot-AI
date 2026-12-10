@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 9 (Additional Opportunity Sources) — implemented; PostgreSQL migrations remain pending local setup.
+**Status:** GOAL 10 (Notifications & Application Tracker) — implemented; PostgreSQL migrations remain pending local setup.
 
 ## Technology Stack
 
@@ -250,4 +250,19 @@ Frontend:
 - Verified: frontend type-check and Next.js production build pass
 
 **Limit:** The local PostgreSQL service is unavailable, so migration `0007` cannot be applied here. Feed caches are process-local; multi-worker production deployments should add a shared cache before enabling frequent syncs.
+
+### GOAL 10 — Notifications & Application Tracker — IMPLEMENTED; DATABASE MIGRATION PENDING
+Backend:
+- Added a user-scoped notifications model and migration `0008_notifications`, with unique deduplication keys and read/email delivery state
+- Added authenticated list, unread-count, mark-read, and mark-all-read endpoints; all queries are scoped to the signed-in user and honor in-app notification preferences
+- Added a daily task that creates idempotent in-app digests, reminds users at three days and one day before a saved opportunity deadline, and summarizes recent opportunity and application activity
+- Added optional SMTP delivery controlled by notification preferences and existing SMTP environment settings; failures are logged and retried on a later run
+- Added focused tests for reminder timing, digest summaries, and digest email content
+- Verified: backend pytest (49 tests), changed-file Ruff, Python compile, all Alembic offline SQL through `0008_notifications`, frontend type-check, and production build pass
+
+Frontend:
+- Added a notifications feed with unread filtering, individual/read-all actions, delivery preference controls, timestamps, and links back to relevant product areas
+- Added a live unread badge in desktop navigation and mobile menu; dashboard now shows tracked active applications and unread notifications
+
+**Operations limit:** Run `python -m app.tasks.daily_digest` once daily from `backend/` using the API's environment and database. This task is intentionally scheduler-driven rather than silently starting a second worker inside the web process. Email digests require SMTP configuration. The PostgreSQL service is unavailable here, so migration application and database-backed delivery could not be integration-tested.
 

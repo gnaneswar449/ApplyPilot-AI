@@ -33,7 +33,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI is under active, milestone-based development. **Goal 5, Automated Relevance Filtering, is implemented; Goal 4's database migration still needs to be applied in an environment with PostgreSQL available.** More of the job-search journey remains on the roadmap.
+ApplyPilot AI is under active, milestone-based development. **Goals 5–10 are implemented in code; live database integration and provider setup still need to be completed in an environment with PostgreSQL and configured credentials.** Goals 11–12 remain on the roadmap.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
@@ -43,9 +43,13 @@ ApplyPilot AI is under active, milestone-based development. **Goal 5, Automated 
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
 | Explainable job matching | ✅ MVP | Profile-based scores and reasons; confirm requirements on the original listing |
-| Resume tailoring and application tracking | 🛠️ Planned | Future milestones; no automatic application submission is offered today |
+| Resume Studio | ✅ MVP | Analyze a job description, tailor a source-preserving resume version, review ATS guidance, and export TXT |
+| Application packets and tracker | ✅ MVP | Prepare, edit, explicitly approve, then manually track the application and outcomes |
+| Job alert email import | ✅ Ready to configure | Connect Gmail or Outlook with read-only OAuth and review matches before import |
+| Public job sources | ✅ Ready | Sync Remote OK, We Work Remotely, and Jobicy with original listing attribution |
+| Notifications and daily digest | ✅ Implemented | Review in-app deadline reminders and digests; optional email needs SMTP and a daily scheduler |
 
-> **Source and match transparency:** Remote OK is the first active connector. Other job platforms are not shown as connected until a working, authorized integration is available. Match scores use only available profile and listing data; they do not guarantee hiring eligibility. Listings link back to their original Remote OK page.
+> **Source and match transparency:** Public sources remain attributed and listings link back to their original pages. Match scores use only available profile and listing data; they do not guarantee hiring eligibility. Email providers are accessed only after user authorization, and imported matches require user review.
 
 ## 🧭 How it fits together
 
@@ -55,8 +59,10 @@ flowchart LR
     Web -->|Authenticated API requests| API[FastAPI]
     API --> DB[(PostgreSQL)]
     API --> Files[Private resume files]
-    API -->|Public jobs feed| RemoteOK[Remote OK]
-    RemoteOK -->|Normalized listings| API
+    API -->|Attributed public feeds| Sources[Remote OK · WWR · Jobicy]
+    Sources -->|Normalized listings| API
+    Scheduler[Daily task runner] --> API
+    API --> Notify[In-app and optional SMTP digest]
     API -->|Per-user inbox and sync history| Web
 ```
 
@@ -215,6 +221,16 @@ npm run build
 
 For migrations, run `alembic upgrade head` from `backend/` after configuring the database. The API schema is available at `/docs` while the backend is running.
 
+### Daily notification digest
+
+The API does not start a hidden scheduler. Run the idempotent daily task from `backend/` once per day; it creates deadline reminders and a digest for active users. SMTP delivery is enabled when `SMTP_HOST` and `SMTP_FROM` are configured, while in-app digests work without SMTP.
+
+```bash
+python -m app.tasks.daily_digest
+```
+
+For production, schedule this command with the platform's scheduler (for example, a daily cron job or Windows Task Scheduler action), using the same environment and database configuration as the API. In Docker deployments, run it as a scheduled one-shot container using the backend image.
+
 ## 🗺️ Roadmap
 
 | Goal | Focus | State |
@@ -222,13 +238,14 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | 0–2 | Repository foundation, authentication, and master resume | ✅ Complete |
 | 3 | Connector framework and first working source | ✅ Complete |
 | 4 | Searchable, filterable opportunity inbox | ✅ Implemented; database migration pending |
-| 5 | Relevance scoring and eligibility explanations | ✅ MVP |
-| 6 | ATS resume studio | ✅ Implemented; database integration pending |
-| 7 | Application packet, approval, and tracking | ✅ Implemented; database migration pending |
-| 8 | Email job-alert import | ✅ Implemented; OAuth setup and migration pending |
-| 9 | Additional opportunity sources | ✅ Implemented; migration pending |
-| 10 | Notifications and application tracker | ⏭️ Next |
-| 11–12 | Career insights and deployment quality | Planned |
+| 5 | Relevance scoring and eligibility explanations | ✅ Implemented |
+| 6 | ATS resume studio | ✅ Implemented |
+| 7 | Application packet, approval, and tracking | ✅ Implemented |
+| 8 | Email job-alert import | ✅ Implemented; OAuth setup required |
+| 9 | Additional opportunity sources | ✅ Implemented |
+| 10 | Notifications and application tracker | ✅ Implemented; schedule daily task for digests |
+| 11 | Career intelligence | 🔜 Next |
+| 12 | Final quality and deployment | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

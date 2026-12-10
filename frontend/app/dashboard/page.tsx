@@ -11,6 +11,9 @@ import Link from "next/link"
 
 export default function DashboardPage() {
   const [opportunities, setOpportunities] = useState<any[]>([])
+  const [opportunityTotal, setOpportunityTotal] = useState(0)
+  const [applications, setApplications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -18,8 +21,15 @@ export default function DashboardPage() {
     let cancelled = false
     async function load() {
       try {
-        const oppsRes = await api.get("/opportunities/?limit=5&sort=match")
-        if (!cancelled) setOpportunities(oppsRes.data.items || [])
+        const [oppsRes, appsRes, unreadRes] = await Promise.all([
+          api.get("/opportunities/?limit=5&sort=match"), api.get("/applications/"), api.get("/notifications/unread-count"),
+        ])
+        if (!cancelled) {
+          setOpportunities(oppsRes.data.items || [])
+          setOpportunityTotal(oppsRes.data.total || 0)
+          setApplications(appsRes.data || [])
+          setUnreadCount(unreadRes.data.count || 0)
+        }
       } catch (err: any) {
         if (!cancelled) setError("Unable to load dashboard data.")
       } finally {
@@ -73,7 +83,7 @@ export default function DashboardPage() {
             <Activity className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{opportunities.length}</div>
+            <div className="text-2xl font-bold">{opportunityTotal}</div>
           </CardContent>
         </Card>
         <Card className="p-5">
@@ -93,25 +103,25 @@ export default function DashboardPage() {
         <Card className="p-5">
           <CardHeader className="flex flex-row items-center justify-between py-0">
             <div>
-              <CardTitle className="text-sm font-medium">Applications Submitted</CardTitle>
+              <CardTitle className="text-sm font-medium">Applications Active</CardTitle>
               <CardDescription className="text-xs">Tracked applications</CardDescription>
             </div>
             <Briefcase className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">0</div>
+            <div className="text-2xl font-bold">{applications.filter((application) => ["submitted", "interview"].includes(application.status)).length}</div>
           </CardContent>
         </Card>
         <Card className="p-5">
           <CardHeader className="flex flex-row items-center justify-between py-0">
             <div>
-              <CardTitle className="text-sm font-medium">Sources Connected</CardTitle>
-              <CardDescription className="text-xs">Active integrations</CardDescription>
+              <CardTitle className="text-sm font-medium">Unread Notifications</CardTitle>
+              <CardDescription className="text-xs">Reminders and digests</CardDescription>
             </div>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">0</div>
+            <Link href="/notifications" className="text-2xl font-bold hover:text-primary">{unreadCount}</Link>
           </CardContent>
         </Card>
       </div>
@@ -121,7 +131,7 @@ export default function DashboardPage() {
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-4 w-4" /> Recommended Opportunities
           </CardTitle>
-          <CardDescription>Top matches from your connected sources</CardDescription>
+          <CardDescription>Top matches from public sources and imported job alerts</CardDescription>
         </CardHeader>
         <CardContent>
           {opportunities.length === 0 ? (
