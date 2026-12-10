@@ -1,19 +1,56 @@
-version: "3.8"
+name: applypilot
+
+x-app-environment: &app-environment
+  APP_ENV: ${APP_ENV:-development}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-applypilot}:${POSTGRES_PASSWORD:-applypilot}@postgres:5432/${POSTGRES_DB:-applypilot}
+  SECRET_KEY: ${SECRET_KEY:-change-this-development-secret-before-deploying}
+  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+  REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+  BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+  REDIS_URL: redis://redis:6379/0
+  LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+  LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+  LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.3}
+  LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2000}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/integrations/email/gmail/callback}
+  MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+  MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+  MICROSOFT_REDIRECT_URI: ${MICROSOFT_REDIRECT_URI:-http://localhost:8000/api/v1/integrations/email/outlook/callback}
+  EMAIL_TOKEN_ENCRYPTION_KEY: ${EMAIL_TOKEN_ENCRYPTION_KEY:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-noreply@applypilot.ai}
+  ENABLE_EMAIL_INTEGRATION: ${ENABLE_EMAIL_INTEGRATION:-false}
+  ENABLE_EXTERNAL_SUBMISSION: ${ENABLE_EXTERNAL_SUBMISSION:-true}
+  ENABLE_DEMO_MODE: ${ENABLE_DEMO_MODE:-false}
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  LOCAL_STORAGE_PATH: /app/data/uploads
+  MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+  BACKEND_URL: ${BACKEND_URL:-http://localhost:8000}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+  AGENT_CYCLE_INTERVAL_HOURS: ${AGENT_CYCLE_INTERVAL_HOURS:-24}
 
 services:
   postgres:
     image: postgres:15-alpine
     container_name: applypilot-db
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-applypilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-applypilot}
+      POSTGRES_DB: ${POSTGRES_DB:-applypilot}
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-applypilot} -d ${POSTGRES_DB:-applypilot}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,7 +59,7 @@ services:
     image: redis:7-alpine
     container_name: applypilot-redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -36,66 +73,61 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: applypilot-backend
-    environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - SECRET_KEY=${SECRET_KEY}
-      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
-      - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
-      - BCRYPT_ROUNDS=${BCRYPT_ROUNDS}
-      - REDIS_URL=${REDIS_URL}
-      - LLM_PROVIDER=${LLM_PROVIDER}
-      - LLM_API_KEY=${LLM_API_KEY}
-      - LLM_BASE_URL=${LLM_BASE_URL}
-      - LLM_MODEL=${LLM_MODEL}
-      - LLM_TEMPERATURE=${LLM_TEMPERATURE}
-      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
-      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
-      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
-      - MICROSOFT_REDIRECT_URI=${MICROSOFT_REDIRECT_URI}
-      - SMTP_HOST=${SMTP_HOST}
-      - SMTP_PORT=${SMTP_PORT}
-      - SMTP_USER=${SMTP_USER}
-      - SMTP_PASSWORD=${SMTP_PASSWORD}
-      - SMTP_FROM=${SMTP_FROM}
-      - ENABLE_EMAIL_INTEGRATION=${ENABLE_EMAIL_INTEGRATION}
-      - ENABLE_EXTERNAL_SUBMISSION=${ENABLE_EXTERNAL_SUBMISSION}
-      - ENABLE_DEMO_MODE=${ENABLE_DEMO_MODE}
-      - STORAGE_BACKEND=${STORAGE_BACKEND}
-      - LOCAL_STORAGE_PATH=${LOCAL_STORAGE_PATH}
-      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB}
-      - BACKEND_URL=${BACKEND_URL}
-      - FRONTEND_URL=${FRONTEND_URL}
+    environment: *app-environment
     ports:
-      - "${BACKEND_PORT}:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
-      - ./backend:/app/backend
-      - ./data/uploads:/app/data/uploads
+      - ./backend:/app
+      - uploads:/app/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  agent:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: applypilot-agent
+    environment: *app-environment
+    volumes:
+      - ./backend:/app
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python -m app.tasks.agent_scheduler
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: development
+      args:
+        NEXT_PUBLIC_API_URL: ${BACKEND_URL:-http://localhost:8000}
     container_name: applypilot-frontend
     environment:
-      - NEXT_PUBLIC_API_URL=${BACKEND_URL}
+      NEXT_PUBLIC_API_URL: ${BACKEND_URL:-http://localhost:8000}
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     volumes:
-      - ./frontend:/app/frontend
-      - /app/frontend/node_modules
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
     depends_on:
-      - backend
-    command: sh -c "npm install && npm run dev"
+      backend:
+        condition: service_healthy
+    command: npm run dev
 
 volumes:
   postgres_data:
   redis_data:
+  uploads:
+  frontend_node_modules:

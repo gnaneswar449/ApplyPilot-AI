@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.notification import Notification
+from app.models.email import EmailAlertCandidate
 from app.models.opportunity import JobApplication, Opportunity
 from app.models.profile import CareerPreference
 from app.models.user import User
@@ -82,6 +83,17 @@ async def run_daily_digest(now: datetime | None = None) -> dict[str, int]:
                 for application in application_result.scalars().all()
             ]
 
+            email_alerts_result = await db.execute(select(EmailAlertCandidate).where(
+                EmailAlertCandidate.user_id == user_id,
+                EmailAlertCandidate.deleted_at.is_(None),
+                EmailAlertCandidate.status == "pending",
+                EmailAlertCandidate.created_at >= cutoff,
+            ).order_by(EmailAlertCandidate.created_at.desc()).limit(10))
+            email_alerts = [
+                {"title": candidate.title, "company": candidate.company, "url": candidate.application_url}
+                for candidate in email_alerts_result.scalars().all()
+            ]
+
             generated: list[Notification] = []
             if in_app:
                 reminder_specs = []
@@ -116,7 +128,7 @@ async def run_daily_digest(now: datetime | None = None) -> dict[str, int]:
                         data={"opportunity_id": str(opportunity.id), "deadline": opportunity.application_deadline.isoformat(), "days_left": days_left},
                     ))
 
-            has_activity = bool(new_jobs or deadlines or application_updates)
+            has_activity = bool(new_jobs or deadlines or application_updates or email_alerts)
             digest = None
             digest_key = f"digest:{today.isoformat()}"
             if has_activity and (in_app or email_enabled):
@@ -129,15 +141,15 @@ async def run_daily_digest(now: datetime | None = None) -> dict[str, int]:
                 )
                 digest = digest_result.scalar_one_or_none()
                 if digest is None:
-                    summary = digest_summary(new_jobs, deadlines, application_updates)
+                    summary = digest_summary(new_jobs, deadlines, application_updates, email_alerts)
                     digest = Notification(
                         user_id=user_id,
                         kind="daily_digest",
                         dedupe_key=digest_key,
                         title="Your daily job-search digest",
                         message=summary,
-                        action_url="/dashboard",
-                        data={"opportunities": new_jobs, "deadlines": deadlines, "applications": application_updates},
+                        action_url="/integrations" if email_alerts else "/dashboard",
+                        data={"opportunities": new_jobs, "deadlines": deadlines, "applications": application_updates, "email_alerts": email_alerts},
                     )
                     generated.append(digest)
 
@@ -145,7 +157,7 @@ async def run_daily_digest(now: datetime | None = None) -> dict[str, int]:
             await db.flush()
             result_counts["notifications"] += len(generated)
             if digest and email_enabled and smtp_configured() and not digest.emailed_at:
-                body = build_digest_email(full_name, digest.message, new_jobs, deadlines, application_updates)
+                body = build_digest_email(full_name, digest.message, new_jobs, deadlines, application_updates, email_alerts)
                 try:
                     await asyncio.to_thread(send_digest_email, email, digest.title, body)
                     digest.emailed_at = now

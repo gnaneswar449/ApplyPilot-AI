@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     enable_email_integration: bool = False
     enable_external_submission: bool = True
     enable_demo_mode: bool = False
+    agent_cycle_interval_hours: int = 24
 
     model_config = SettingsConfigDict(
         env_file=".env",

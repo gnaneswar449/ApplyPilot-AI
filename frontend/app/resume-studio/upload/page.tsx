@@ -69,7 +69,7 @@ export default function UploadPage() {
         <CardHeader>
           <CardTitle>Select your master resume</CardTitle>
           <CardDescription>
-            We'll extract your skills, experience, education, and projects for you to review.
+            We&apos;ll extract your skills, experience, education, and projects for you to review.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -96,8 +96,8 @@ export default function UploadPage() {
         </CardContent>
         <CardFooter>
           <p className="text-xs text-muted-foreground">
-            Parsing is done locally on your file. You'll review and confirm the extracted
-            information before it's saved as your master resume.
+            Parsing is done locally on your file. You&apos;ll review and confirm the extracted
+            information before it&apos;s saved as your master resume.
           </p>
         </CardFooter>
       </Card>

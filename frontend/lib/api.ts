@@ -26,7 +26,7 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       if (typeof window !== "undefined") {
         localStorage.removeItem("access_token")
-        window.location.href = "/login"
+        window.location.assign(new URL("/login", window.location.origin).toString())
       }
     }
     return Promise.reject(err)

@@ -10,7 +10,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 <br />
 
-[![Next.js](https://img.shields.io/badge/Next.js-14-111827?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-111827?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/Data-PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
@@ -33,7 +33,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI is under active, milestone-based development. **Goals 5–11 are implemented in code; live database integration and provider setup still need to be completed in an environment with PostgreSQL and configured credentials.** Goal 12 covers deployment and end-to-end readiness.
+ApplyPilot AI now includes the complete Goals 5–12 workflow: personalized discovery, resume and ATS preparation, application tracking, reviewed outreach, and scheduled agent cycles. **The development and production Docker stacks have been built and smoke-checked locally.** Live Gmail/Outlook workflows require OAuth credentials and each user’s consent; broader job-board coverage depends on a documented, permitted connector.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
@@ -44,13 +44,16 @@ ApplyPilot AI is under active, milestone-based development. **Goals 5–11 are i
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
 | Explainable job matching | ✅ MVP | Profile-based scores and reasons; confirm requirements on the original listing |
 | Resume Studio | ✅ MVP | Analyze a job description, tailor a source-preserving resume version, review ATS guidance, and export TXT |
-| Application packets and tracker | ✅ MVP | Prepare, edit, explicitly approve, then manually track the application and outcomes |
-| Job alert email import | ✅ Ready to configure | Connect Gmail or Outlook with read-only OAuth and review matches before import |
+| Application packets and tracker | ✅ MVP | Tailor a resume, inspect ATS guidance, edit materials, then explicitly approve the packet |
+| Job alert email import | ✅ Ready to configure | Connect Gmail or Outlook with read-only consent and review matches before import |
 | Public job sources | ✅ Ready | Sync Remote OK, We Work Remotely, and Jobicy with original listing attribution |
-| Notifications and daily digest | ✅ Implemented | Review in-app deadline reminders and digests; optional email needs SMTP and a daily scheduler |
+| Daily discovery agent | ✅ Implemented | Docker's agent service syncs all active public sources and authorized mailbox alerts once per day |
+| Employer outreach | ✅ Implemented | Draft personalized email; separate Gmail/Outlook send consent and explicit confirmation are required |
+| Browser form assistant | ✅ Implemented | Local Chrome/Edge extension fills recognized blank application fields; user reviews and submits |
+| Notifications and daily digest | ✅ Implemented | Review deadline reminders, new listings, application updates, and saved email alerts |
 | Career Intelligence | ✅ MVP | Compare role requirements with profile/resume evidence, prioritize skills, and practice generated interview prompts |
 
-> **Source and match transparency:** Public sources remain attributed and listings link back to their original pages. Match scores use only available profile and listing data; they do not guarantee hiring eligibility. Email providers are accessed only after user authorization, and imported matches require user review.
+> **Source and match transparency:** The agent checks the public connectors enabled in the deployment (Remote OK, We Work Remotely, and Jobicy by default) and mailboxes users authorize. Platforms without an available, permitted integration are not silently scraped. Listings retain their source and original links. Match scores use available profile/listing data and do not guarantee hiring eligibility.
 
 ## 🧭 How it fits together
 
@@ -62,8 +65,9 @@ flowchart LR
     API --> Files[Private resume files]
     API -->|Attributed public feeds| Sources[Remote OK · WWR · Jobicy]
     Sources -->|Normalized listings| API
-    Scheduler[Daily task runner] --> API
+    Scheduler[Daily discovery agent] -->|Active sources and authorized mail| DB
     API --> Notify[In-app and optional SMTP digest]
+    Browser[Local browser assistant] -->|User-reviewed packet| Employer[Employer application page]
     API -->|Per-user inbox and sync history| Web
 ```
 
@@ -71,7 +75,7 @@ flowchart LR
 
 | Area | Tools |
 | --- | --- |
-| Web app | Next.js 14 App Router, React, TypeScript, Tailwind CSS |
+| Web app | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS |
 | API | Python 3.11+, FastAPI, Pydantic |
 | Data | PostgreSQL, SQLAlchemy async, Alembic migrations |
 | Identity | JWT access and refresh tokens, bcrypt password hashing |
@@ -100,14 +104,13 @@ flowchart LR
    cp .env.example .env
    ```
 
-   In `.env`, set a strong `SECRET_KEY` and update `POSTGRES_PASSWORD`. For Docker Compose, set the database host to the Compose service name:
+   In `.env`, set a strong `SECRET_KEY` and update `POSTGRES_PASSWORD`. Compose builds the internal database URL with the `postgres` service name; keep your password URL-safe or URL-encode reserved characters.
 
    ```dotenv
-   DATABASE_URL=postgresql+asyncpg://applypilot:your-password@postgres:5432/applypilot
    POSTGRES_PASSWORD=your-password
    ```
 
-3. Build and start the services:
+3. Build and start the services, including the daily discovery agent:
 
    ```bash
    docker compose up --build
@@ -123,9 +126,17 @@ flowchart LR
 
 </details>
 
+For a production-mode Compose build, set production secrets/origins in `.env`, then run:
+
+```bash
+docker compose -f docker-compose.prod.yml up --build -d
+```
+
+Put the production services behind a TLS-terminating reverse proxy and set `BACKEND_URL`, `FRONTEND_URL`, and OAuth callback URLs to your deployed origins. The Compose production file disables external submission and does not publish PostgreSQL or Redis ports.
+
 ### Option B — Run services locally
 
-**Requirements:** Python 3.11+, Node.js 18+, npm, and a running PostgreSQL instance. Redis is included in the stack for future background work; the current connector sync is request-driven.
+**Requirements:** Python 3.11+, Node.js 20.9+, npm, and a running PostgreSQL instance. Run the discovery cycle yourself with `python -m app.tasks.agent_cycle`; the Compose setup starts its own scheduler service.
 
 <details>
 <summary><strong>Show backend and frontend setup</strong></summary>
@@ -217,20 +228,30 @@ ruff check app tests
 ```bash
 # Frontend (from frontend/)
 npm run type-check
+npm run lint
+npm test -- --runInBand
 npm run build
 ```
 
 For migrations, run `alembic upgrade head` from `backend/` after configuring the database. The API schema is available at `/docs` while the backend is running.
 
-### Daily notification digest
+### Agent cycle and schedule
 
-The API does not start a hidden scheduler. Run the idempotent daily task from `backend/` once per day; it creates deadline reminders and a digest for active users. SMTP delivery is enabled when `SMTP_HOST` and `SMTP_FROM` are configured, while in-app digests work without SMTP.
+The Compose `agent` service runs the idempotent cycle immediately at startup and at the interval in `AGENT_CYCLE_INTERVAL_HOURS` (24 hours by default). It syncs all active public connectors selected by each user's source preferences, scans already-authorized Gmail/Outlook accounts when enabled, stores new mail alerts for review, then generates deadline reminders and digests. It never imports an email candidate or sends an employer email automatically. SMTP delivery of digests is optional.
 
 ```bash
-python -m app.tasks.daily_digest
+python -m app.tasks.agent_cycle
 ```
 
-For production, schedule this command with the platform's scheduler (for example, a daily cron job or Windows Task Scheduler action), using the same environment and database configuration as the API. In Docker deployments, run it as a scheduled one-shot container using the backend image.
+For non-Docker deployments, schedule the same command with the platform scheduler, using the API's environment and database configuration.
+
+### Browser-assisted application
+
+After reviewing and approving a packet, use **Copy browser assistant packet**, open the employer application, and use the local extension in [`browser-extension/`](./browser-extension/README.md). The extension uses the active tab only, fills recognized blank fields from the copied packet, skips sensitive/unknown fields, and never submits the form. The user completes CAPTCHA/login and submits on the employer's site.
+
+### Gmail and Outlook permissions
+
+Mailbox discovery starts with read access. Sending permission is a separate opt-in in **Integrations** and is requested only when the user enables employer outreach. Each message is editable and sent only after explicit confirmation; the app enforces a 10-message daily limit. Google may require OAuth verification for the requested Gmail scopes; configure the callback URLs and required APIs in the provider consoles before enabling the feature.
 
 ## 🗺️ Roadmap
 
@@ -246,7 +267,7 @@ For production, schedule this command with the platform's scheduler (for example
 | 9 | Additional opportunity sources | ✅ Implemented |
 | 10 | Notifications and application tracker | ✅ Implemented; schedule daily task for digests |
 | 11 | Career intelligence | ✅ Implemented; deterministic analysis from saved evidence |
-| 12 | Agent workflow, final quality, and deployment | 🔜 Next |
+| 12 | Agent workflow, final quality, and deployment | ✅ Complete |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

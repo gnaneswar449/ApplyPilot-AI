@@ -18,6 +18,7 @@ def test_digest_summary_handles_singular_plural_and_empty_groups():
     )
     assert summary == "Your daily job-search digest: 1 new job opportunity, 2 upcoming application deadlines, 1 application update."
     assert digest_summary([], [], []) == "No new job-search activity today."
+    assert "2 email job alerts to review" in digest_summary([], [], [], [{}, {}])
 
 
 def test_digest_email_includes_links_and_application_status():

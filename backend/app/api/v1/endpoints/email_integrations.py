@@ -14,11 +14,12 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
-from app.models.email import EmailConnection, EmailOAuthState
+from app.models.email import EmailAlertCandidate, EmailConnection, EmailOAuthState
 from app.models.opportunity import Opportunity
-from app.schemas.email import EmailConnectionOut, EmailImportRequest, EmailSyncOut
+from app.schemas.email import EmailAlertCandidateOut, EmailConnectionOut, EmailImportRequest, EmailSyncOut
 from app.services.email_alerts import (
     PROVIDERS,
+    SEND_SCOPES,
     account_email,
     authorization_url,
     decrypt_token,
@@ -51,7 +52,8 @@ async def email_integration_status(current_user: CurrentUser):
             "gmail": bool(settings.google_client_id and settings.google_client_secret),
             "outlook": bool(settings.microsoft_client_id and settings.microsoft_client_secret),
         },
-        "read_only": True,
+        "read_only": False,
+        "user_review_required_before_send": True,
     }
 
 
@@ -83,13 +85,13 @@ async def list_email_connections(current_user: CurrentUser, db: DbSession):
             email_address=item.email_address,
             connected_at=item.created_at,
             last_sync_at=item.last_sync_at,
+            can_send=SEND_SCOPES[item.provider] in (item.granted_scopes or []),
         )
         for item in result.scalars().all()
     ]
 
 
-@router.post("/{provider}/connect")
-async def begin_email_connection(provider: PROVIDER, current_user: CurrentUser, db: DbSession):
+async def _start_email_authorization(provider: str, current_user: CurrentUser, db: DbSession, purpose: str, include_send: bool):
     _ensure_enabled(provider)
     nonce = uuid4().hex
     code_verifier = secrets.token_urlsafe(64)
@@ -97,12 +99,22 @@ async def begin_email_connection(provider: PROVIDER, current_user: CurrentUser, 
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
     db.add(EmailOAuthState(user_id=current_user.id, provider=provider, nonce=nonce, code_verifier=code_verifier, expires_at=expires_at))
     state = jwt.encode(
-        {"sub": str(current_user.id), "provider": provider, "nonce": nonce, "exp": expires_at, "purpose": "email_oauth"},
+        {"sub": str(current_user.id), "provider": provider, "nonce": nonce, "exp": expires_at, "purpose": purpose},
         settings.secret_key,
         algorithm=STATE_ALGORITHM,
     )
     await db.commit()
-    return {"authorization_url": authorization_url(provider, state, code_challenge)}
+    return {"authorization_url": authorization_url(provider, state, code_challenge, include_send=include_send)}
+
+
+@router.post("/{provider}/connect")
+async def begin_email_connection(provider: PROVIDER, current_user: CurrentUser, db: DbSession):
+    return await _start_email_authorization(provider, current_user, db, "email_oauth_read", include_send=False)
+
+
+@router.post("/{provider}/send-permission")
+async def begin_email_send_permission(provider: PROVIDER, current_user: CurrentUser, db: DbSession):
+    return await _start_email_authorization(provider, current_user, db, "email_oauth_send", include_send=True)
 
 
 @router.get("/{provider}/callback")
@@ -118,7 +130,7 @@ async def email_oauth_callback(
         return RedirectResponse(f"{frontend}?{urlencode({'email_error': 'authorization_not_completed'})}")
     try:
         claims = jwt.decode(state, settings.secret_key, algorithms=[STATE_ALGORITHM])
-        if claims.get("purpose") != "email_oauth" or claims.get("provider") != provider:
+        if claims.get("purpose") not in {"email_oauth_read", "email_oauth_send"} or claims.get("provider") != provider:
             raise JWTError("OAuth state mismatch")
         user_id = UUID(claims["sub"])
         nonce = claims["nonce"]
@@ -154,6 +166,7 @@ async def email_oauth_callback(
         connection.access_token_encrypted = encrypt_token(access_token)
         if tokens.get("refresh_token"):
             connection.refresh_token_encrypted = encrypt_token(tokens["refresh_token"])
+        connection.granted_scopes = (tokens.get("scope") or "").split()
         connection.token_expires_at = now + timedelta(seconds=int(tokens.get("expires_in", 3600)))
         connection.deleted_at = None
         await db.commit()
@@ -171,7 +184,7 @@ async def _get_fresh_access_token(connection: EmailConnection, db: DbSession) ->
     if not connection.refresh_token_encrypted:
         raise HTTPException(status_code=401, detail="Mailbox authorization expired. Reconnect the account.")
     try:
-        result = await refresh_access_token(connection.provider, decrypt_token(connection.refresh_token_encrypted))
+        result = await refresh_access_token(connection.provider, decrypt_token(connection.refresh_token_encrypted), connection.granted_scopes or None)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=401, detail="Mailbox authorization expired. Reconnect the account.") from exc
     connection.access_token_encrypted = encrypt_token(result["access_token"])
@@ -204,11 +217,92 @@ async def sync_job_alerts(provider: PROVIDER, current_user: CurrentUser, db: DbS
         listing_identity(item.title, item.company, item.location)
         for item in result.scalars().all()
     }
+    visible_candidates = []
     for candidate in candidates:
         candidate["duplicate"] = listing_identity(candidate["title"], candidate["company"], candidate["location"]) in known_identities
+        existing_candidate_result = await db.execute(select(EmailAlertCandidate).where(
+            EmailAlertCandidate.connection_id == connection.id,
+            EmailAlertCandidate.message_id == candidate["message_id"],
+            EmailAlertCandidate.deleted_at.is_(None),
+        ))
+        saved_candidate = existing_candidate_result.scalar_one_or_none()
+        if saved_candidate is not None and saved_candidate.status != "pending":
+            continue
+        if saved_candidate is None:
+            saved_candidate = EmailAlertCandidate(
+                user_id=current_user.id,
+                connection_id=connection.id,
+                message_id=candidate["message_id"],
+                subject=candidate["subject"],
+                title=candidate["title"],
+                company=candidate["company"],
+                location=candidate["location"],
+                description=candidate["description"],
+                application_url=str(candidate["application_url"]),
+                posted_at=parse_remote_ok_date(candidate.get("posted_at")),
+                is_duplicate=candidate["duplicate"],
+                status="pending",
+            )
+            db.add(saved_candidate)
+        else:
+            saved_candidate.is_duplicate = candidate["duplicate"]
+            saved_candidate.description = candidate["description"]
+        candidate["id"] = str(saved_candidate.id)
+        visible_candidates.append(candidate)
+    candidates = visible_candidates
+    await db.flush()
     connection.last_sync_at = datetime.now(timezone.utc)
     await db.commit()
     return {"candidates": candidates, "scanned_count": scanned, "ignored_count": scanned - len(candidates)}
+
+
+@router.get("/candidates", response_model=list[EmailAlertCandidateOut])
+async def list_email_candidates(current_user: CurrentUser, db: DbSession):
+    result = await db.execute(
+        select(EmailAlertCandidate, EmailConnection.provider)
+        .join(EmailConnection, EmailConnection.id == EmailAlertCandidate.connection_id)
+        .where(
+            EmailAlertCandidate.user_id == current_user.id,
+            EmailAlertCandidate.status == "pending",
+            EmailAlertCandidate.deleted_at.is_(None),
+            EmailConnection.deleted_at.is_(None),
+        )
+        .order_by(EmailAlertCandidate.created_at.desc())
+        .limit(100)
+    )
+    return [
+        EmailAlertCandidateOut(
+            id=candidate.id,
+            provider=provider,
+            status=candidate.status,
+            message_id=candidate.message_id,
+            subject=candidate.subject,
+            title=candidate.title,
+            company=candidate.company,
+            location=candidate.location,
+            description=candidate.description,
+            application_url=candidate.application_url,
+            posted_at=candidate.posted_at,
+            duplicate=candidate.is_duplicate,
+        )
+        for candidate, provider in result.all()
+    ]
+
+
+@router.delete("/candidates/{candidate_id}", status_code=204)
+async def dismiss_email_candidate(candidate_id: UUID, current_user: CurrentUser, db: DbSession):
+    result = await db.execute(select(EmailAlertCandidate).where(
+        EmailAlertCandidate.id == candidate_id,
+        EmailAlertCandidate.user_id == current_user.id,
+        EmailAlertCandidate.status == "pending",
+        EmailAlertCandidate.deleted_at.is_(None),
+    ))
+    candidate = result.scalar_one_or_none()
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="Email alert candidate not found")
+    candidate.status = "dismissed"
+    await db.commit()
+    return None
 
 
 @router.post("/{provider}/import")
@@ -247,6 +341,17 @@ async def import_email_candidate(provider: PROVIDER, request: EmailImportRequest
         user_id=current_user.id,
     )
     db.add(opportunity)
+    await db.flush()
+    saved_candidate_result = await db.execute(select(EmailAlertCandidate).where(
+        EmailAlertCandidate.user_id == current_user.id,
+        EmailAlertCandidate.connection_id == connection.id,
+        EmailAlertCandidate.message_id == candidate.message_id,
+        EmailAlertCandidate.deleted_at.is_(None),
+    ))
+    saved_candidate = saved_candidate_result.scalar_one_or_none()
+    if saved_candidate is not None:
+        saved_candidate.status = "imported"
+        saved_candidate.imported_opportunity_id = opportunity.id
     connection.processed_message_ids = [*processed, candidate.message_id][-5000:]
     await db.commit()
     await db.refresh(opportunity)
@@ -260,5 +365,6 @@ async def disconnect_email(provider: PROVIDER, current_user: CurrentUser, db: Db
     connection.access_token_encrypted = ""
     connection.refresh_token_encrypted = None
     connection.processed_message_ids = []
+    connection.granted_scopes = []
     await db.commit()
     return None

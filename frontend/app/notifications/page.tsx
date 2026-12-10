@@ -27,9 +27,9 @@ export default function NotificationsPage() {
   const [preferenceMessage, setPreferenceMessage] = useState("")
 
   const load = useCallback(async () => {
-    setError("")
     try {
       const response = await api.get("/notifications/", { params: { limit: 100, unread_only: unreadOnly } })
+      setError("")
       setItems(response.data.items || [])
       setUnreadCount(response.data.unread_count || 0)
     } catch {
@@ -39,7 +39,15 @@ export default function NotificationsPage() {
     }
   }, [unreadOnly])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    api.get("/notifications/", { params: { limit: 100, unread_only: unreadOnly } }).then(({ data }) => {
+      if (!active) return
+      setError(""); setItems(data.items || []); setUnreadCount(data.unread_count || 0)
+    }).catch(() => { if (active) setError("Unable to load notifications. Please try again.") })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [unreadOnly])
 
   useEffect(() => {
     api.get("/users/preferences").then(({ data }) => {

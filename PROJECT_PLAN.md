@@ -8,7 +8,7 @@
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui |
 | Frontend Forms | React Hook Form + Zod |
 | Backend | Python FastAPI, SQLAlchemy (async), Alembic |
 | Database | PostgreSQL |
@@ -279,4 +279,22 @@ Frontend:
 - Added input limits and clear empty/error states; user can inspect and update the source profile/resume from the page
 
 **Limit:** The skill catalog is intentionally bounded by the current resume parser vocabulary plus user-declared skills. Coverage means “found in available profile/resume evidence,” not a validated proficiency level. Database-backed owner-isolation and live opportunities need a configured PostgreSQL deployment to exercise end to end.
+
+### GOAL 12 — Agent Workflow, Final Quality, and Deployment — IMPLEMENTED
+
+Agent workflow:
+- Added a scheduled daily cycle that syncs the active public job connectors chosen by each user's preferences, checks already-authorized Gmail/Outlook job-alert mailboxes, persists reviewable email candidates, and runs the daily reminder/digest workflow
+- Cycle starts immediately and repeats at `AGENT_CYCLE_INTERVAL_HOURS`; failures are logged per task so one provider does not suppress later work
+- Email candidates remain pending until a user imports or dismisses them; outreach messages remain editable drafts and require separate send permission and a per-message confirmation
+- Added user-scoped cold-outreach draft, edit, and send endpoints with provider payload handling, send-permission checks, sending-state protection, and a daily send cap
+- Role preparation now creates a tailored resume version and ATS guidance from existing profile/resume evidence, while preserving the master resume and omitting unsupported candidate claims
+- Added a local Chrome/Edge browser assistant to fill recognized blank application fields from an approved packet; it avoids sensitive/unknown fields and never submits the employer form
+
+Deployment and quality:
+- Added a development Compose stack for PostgreSQL, Redis, FastAPI, the daily agent, and Next.js, plus a production Compose stack and multi-stage frontend image
+- Added service health checks, persistent data/uploads, internal-only production database/cache ports, and `ENABLE_EXTERNAL_SUBMISSION=false` in production configuration
+- Expanded README setup, permissions, source attribution, workflow diagrams, browser extension guide, and limitations; documented the complete goal in this plan
+- Verified: backend pytest (61 tests), full Ruff, Python compile, Alembic SQL through `0009_outreach_workflow`, frontend Jest, ESLint, TypeScript, and Next.js 16 production build pass; the production frontend dependency audit reports no high/critical vulnerabilities. Development and production Compose images build; the live development stack passes API/frontend HTTP smoke checks, exposes outreach and mailbox-candidate routes, applies migration `0009`, and completes the initial agent cycle with zero errors
+
+**Limits and operator setup:** Public discovery currently supports Remote OK, We Work Remotely, and Jobicy. Mailbox discovery and employer sending require each user to configure and authorize their provider; sending uses a separate opt-in permission. The browser assistant operates only on the current browser tab and leaves login, CAPTCHA, review, and final submission to the user. ATS guidance is heuristic and does not guarantee screening outcomes. OAuth review, real mailbox delivery, and external job platform APIs require deployment credentials and provider configuration.
 

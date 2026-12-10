@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Ensure the backend app is importable
 BACKEND_DIR = Path(__file__).resolve().parents[3]
@@ -22,6 +22,7 @@ import app.models.opportunity  # noqa: E402,F401
 import app.models.resume  # noqa: E402,F401
 import app.models.email  # noqa: E402,F401
 import app.models.notification  # noqa: E402,F401
+import app.models.outreach  # noqa: E402,F401
 
 # this is the Alembic Config object
 config = context.config
@@ -31,7 +32,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set the SQLAlchemy URL from settings (overrides alembic.ini)
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("+asyncpg", "+psycopg2"))
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 target_metadata = Base.metadata
 
@@ -62,13 +63,11 @@ def do_run_migrations(connection):
 
 
 async def run_migrations_online() -> None:
-    connectable = AsyncEngine(
-        engine_from_config(
-            config.get_section(config.config_ini_section, {}),
-            prefix="sqlalchemy.",
-            poolclass=pool.NullPool,
-            future=True,
-        )
+    connectable = async_engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+        future=True,
     )
 
     async with connectable.connect() as connection:

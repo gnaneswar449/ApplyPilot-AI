@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 
@@ -37,13 +38,13 @@ export function Sidebar() {
         <SheetContent side="left" className="w-72 p-0">
           <nav className="p-4 space-y-1">
             {NAV_ITEMS.map((item) => (
-              <a
+              <Link
                 key={item.href}
                 href={item.href}
                 className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-accent"
               >
                 {item.label}
-              </a>
+              </Link>
             ))}
           </nav>
         </SheetContent>
@@ -55,13 +56,13 @@ export function Sidebar() {
     <aside className="hidden md:flex flex-col w-64 border-r bg-background">
       <nav className="flex-1 flex-col p-4 space-y-1">
         {NAV_ITEMS.map((item) => (
-          <a
+          <Link
             key={item.href}
             href={item.href}
             className="flex items-center gap-3 px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors"
           >
             {item.label}
-          </a>
+          </Link>
         ))}
       </nav>
     </aside>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ApplyPilot Form Assistant</title>
+    <style>
+      body { box-sizing: border-box; color: #172033; font: 14px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; width: 340px; }
+      h1 { font-size: 17px; margin: 0 0 5px; }
+      p { color: #58647a; font-size: 12px; margin: 0 0 12px; }
+      textarea { border: 1px solid #c9d1df; border-radius: 8px; box-sizing: border-box; min-height: 132px; padding: 9px; resize: vertical; width: 100%; }
+      button { background: #2457d6; border: 0; border-radius: 8px; color: white; cursor: pointer; font-weight: 600; margin-top: 8px; padding: 9px 12px; width: 100%; }
+      button.secondary { background: #eef2fa; color: #1d2a44; }
+      #status { background: #f5f7fb; border-radius: 8px; margin-top: 10px; padding: 9px; }
+      .note { border-left: 3px solid #e3aa37; margin-top: 12px; padding-left: 9px; }
+    </style>
+  </head>
+  <body>
+    <h1>ApplyPilot Form Assistant</h1>
+    <p>Paste a packet you reviewed in ApplyPilot, then fill only recognized blank fields on the current page.</p>
+    <textarea id="packet" aria-label="Reviewed application packet JSON" placeholder="Paste the packet JSON from ApplyPilot"></textarea>
+    <button id="paste" class="secondary" type="button">Paste copied packet</button>
+    <button id="fill" type="button">Fill current page</button>
+    <div id="status" role="status">No page changes until you select Fill.</div>
+    <p class="note">This extension uses the current tab only. It skips sensitive and unknown fields and never clicks Submit.</p>
+    <script src="popup.js"></script>
+  </body>
+</html>

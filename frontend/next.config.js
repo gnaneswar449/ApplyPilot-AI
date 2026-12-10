@@ -2,8 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  images: {
-    domains: ["localhost"],
+  turbopack: {
+    root: process.cwd(),
   },
 }
 

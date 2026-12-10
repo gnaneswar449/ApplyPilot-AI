@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "ApplyPilot Form Assistant",
+  "version": "1.0.0",
+  "description": "Fill supported application fields from a packet you reviewed in ApplyPilot. It never submits forms.",
+  "permissions": ["activeTab", "scripting", "clipboardRead"],
+  "action": {
+    "default_title": "ApplyPilot Form Assistant",
+    "default_popup": "popup.html"
+  }
+}

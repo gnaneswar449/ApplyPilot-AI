@@ -44,13 +44,12 @@ export default function ResumeReviewPage() {
   const [notice, setNotice] = useState("")
 
   async function load() {
-    setLoading(true)
-    setError("")
     try {
       const [parsed, history] = await Promise.all([
         api.get<{ raw_text: string }>("/resumes/me/parsed"),
         api.get<Version[]>("/resumes/versions"),
       ])
+      setError("")
       setRawText(parsed.data.raw_text)
       setVersions(history.data)
       if (history.data.length) chooseVersion(history.data[0])
@@ -68,7 +67,17 @@ export default function ResumeReviewPage() {
     setAnalysis(version.content.ats_analysis || null)
   }
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get<{ raw_text: string }>("/resumes/me/parsed"), api.get<Version[]>("/resumes/versions")]).then(([parsed, history]) => {
+      if (!active) return
+      setError(""); setRawText(parsed.data.raw_text); setVersions(history.data)
+      if (history.data.length) chooseVersion(history.data[0])
+    }).catch(err => {
+      if (active) setError(err.response?.data?.detail || "Upload and parse a master resume before opening the studio.")
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
 
   async function analyze() {
     setBusy(true); setError(""); setNotice("")

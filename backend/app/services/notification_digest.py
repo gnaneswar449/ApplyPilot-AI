@@ -15,7 +15,7 @@ def deadline_stage(deadline: datetime, today: date) -> tuple[str, int] | None:
     return None
 
 
-def digest_summary(new_jobs: list[dict[str, Any]], deadlines: list[dict[str, Any]], applications: list[dict[str, Any]]) -> str:
+def digest_summary(new_jobs: list[dict[str, Any]], deadlines: list[dict[str, Any]], applications: list[dict[str, Any]], email_alerts: list[dict[str, Any]] | None = None) -> str:
     parts = []
     if new_jobs:
         parts.append(f"{len(new_jobs)} new job { 'opportunities' if len(new_jobs) != 1 else 'opportunity' }")
@@ -23,14 +23,16 @@ def digest_summary(new_jobs: list[dict[str, Any]], deadlines: list[dict[str, Any
         parts.append(f"{len(deadlines)} upcoming application { 'deadlines' if len(deadlines) != 1 else 'deadline' }")
     if applications:
         parts.append(f"{len(applications)} application { 'updates' if len(applications) != 1 else 'update' }")
+    if email_alerts:
+        parts.append(f"{len(email_alerts)} email job alert{'' if len(email_alerts) == 1 else 's'} to review")
     if not parts:
         return "No new job-search activity today."
     return "Your daily job-search digest: " + ", ".join(parts) + "."
 
 
-def build_digest_email(name: str | None, summary: str, jobs: list[dict[str, Any]], deadlines: list[dict[str, Any]], applications: list[dict[str, Any]]) -> str:
+def build_digest_email(name: str | None, summary: str, jobs: list[dict[str, Any]], deadlines: list[dict[str, Any]], applications: list[dict[str, Any]], email_alerts: list[dict[str, Any]] | None = None) -> str:
     lines = [f"Hello {name.strip()}," if name and name.strip() else "Hello,", "", summary, ""]
-    groups = (("New opportunities", jobs), ("Upcoming deadlines", deadlines), ("Application updates", applications))
+    groups = (("New opportunities", jobs), ("Upcoming deadlines", deadlines), ("Application updates", applications), ("Email alerts to review", email_alerts or []))
     for heading, entries in groups:
         if not entries:
             continue

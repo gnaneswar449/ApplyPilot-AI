@@ -32,6 +32,7 @@ SCOPES = {
     "gmail": "openid email https://www.googleapis.com/auth/gmail.readonly",
     "outlook": "openid profile offline_access User.Read Mail.Read",
 }
+SEND_SCOPES = {"gmail": "https://www.googleapis.com/auth/gmail.send", "outlook": "Mail.Send"}
 ALERT_TERMS = ("job", "career", "hiring", "opening", "vacancy", "position", "recruit", "role")
 URL_PREFERENCE = ("job", "career", "apply", "greenhouse", "lever", "workday", "ashby", "jobs")
 
@@ -69,13 +70,16 @@ def decrypt_token(value: str) -> str:
     return token_cipher().decrypt(value.encode()).decode()
 
 
-def authorization_url(provider: str, state: str, code_challenge: str) -> str:
+def authorization_url(provider: str, state: str, code_challenge: str, include_send: bool = False) -> str:
     config = PROVIDERS[provider]
+    scopes = SCOPES[provider].split()
+    if include_send:
+        scopes.append(SEND_SCOPES[provider])
     params = {
         "client_id": config["client_id"],
         "redirect_uri": config["redirect_uri"],
         "response_type": "code",
-        "scope": SCOPES[provider],
+        "scope": " ".join(scopes),
         "state": state,
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
@@ -103,7 +107,7 @@ async def exchange_code(provider: str, code: str, code_verifier: str) -> dict[st
         return response.json()
 
 
-async def refresh_access_token(provider: str, refresh_token: str) -> dict[str, Any]:
+async def refresh_access_token(provider: str, refresh_token: str, scopes: list[str] | None = None) -> dict[str, Any]:
     config = PROVIDERS[provider]
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(config["token_url"], data={
@@ -111,7 +115,7 @@ async def refresh_access_token(provider: str, refresh_token: str) -> dict[str, A
             "client_secret": config["client_secret"],
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
-            **({"scope": SCOPES[provider]} if provider == "outlook" else {}),
+            **({"scope": " ".join(scopes or SCOPES[provider].split())} if provider == "outlook" else {}),
         })
         response.raise_for_status()
         return response.json()

@@ -51,7 +51,7 @@ def test_oauth_tokens_are_encrypted_and_round_trip():
     assert decrypt_token(encrypted) == token
 
 
-def test_authorization_request_is_read_only_and_uses_pkce():
+def test_read_authorization_is_read_only_and_uses_pkce():
     parsed = urlparse(authorization_url("gmail", "signed-state", "challenge-value"))
     query = parse_qs(parsed.query)
     assert query["state"] == ["signed-state"]
@@ -59,3 +59,10 @@ def test_authorization_request_is_read_only_and_uses_pkce():
     assert query["code_challenge_method"] == ["S256"]
     assert "gmail.readonly" in query["scope"][0]
     assert "gmail.send" not in query["scope"][0]
+
+
+def test_send_permission_is_a_separate_oauth_consent():
+    parsed = urlparse(authorization_url("gmail", "signed-state", "challenge-value", include_send=True))
+    query = parse_qs(parsed.query)
+    assert "gmail.readonly" in query["scope"][0]
+    assert "gmail.send" in query["scope"][0]
