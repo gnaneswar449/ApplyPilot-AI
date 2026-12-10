@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 8 (Email Job Alert Integration) — implemented; provider credentials and PostgreSQL integration remain pending local setup.
+**Status:** GOAL 9 (Additional Opportunity Sources) — implemented; PostgreSQL migrations remain pending local setup.
 
 ## Technology Stack
 
@@ -69,6 +69,8 @@ applypilot-ai/
 | University placement portals | Direct / Authorized | Planned | Institution-dependent |
 | Government recruitment portals | Direct (public) | Planned | Where feeds are public |
 | Remote-job platforms | Public listings | Planned | e.g. We Work Remotely, Remote OK |
+| We Work Remotely | Public RSS | Implemented | Source and original link retained; category feeds are cached |
+| Jobicy | Public JSON API | Implemented | Original Jobicy URL retained; source credited; hourly cache follows provider guidance |
 | Email job alerts | OAuth (Gmail/Outlook) | Implemented; setup required | Read-only authorized extraction, user-reviewed import |
 
 **Rule:** Never display a connector as active unless it actually works. For unsupported platforms, provide an honest alternative workflow (email-alert import, save link, manual add).
@@ -233,4 +235,19 @@ Frontend:
 - Verified: TypeScript type-check and Next.js production build pass
 
 **Setup limit:** OAuth client credentials and a live PostgreSQL service are not configured in this environment. Users must register provider OAuth applications, set the documented redirect URIs and `ENABLE_EMAIL_INTEGRATION=true`, and apply migrations before using live mailboxes. Provider consent, token refresh, and mailbox API calls were validated with unit coverage for parsing/configuration but could not be exercised against real provider accounts.
+
+### GOAL 9 — Additional Opportunity Sources — IMPLEMENTED; DATABASE MIGRATION PENDING
+Backend:
+- Added public feed connectors for We Work Remotely (RSS) and Jobicy (JSON), alongside the existing Remote OK feed
+- Normalizes titles, companies, remote locations, employment types, descriptions, skills, dates, salaries when provided, and canonical source URLs; filters unsafe/non-source URLs
+- Keeps source identity visible in inbox listings and links through to the source listing as the application destination
+- Uses shared in-process feed caches (We Work Remotely: one hour; Jobicy: one hour) and respects Jobicy's documented hourly sync guidance
+- Migration `0007_public_job_sources` registers both feeds as active; category/search filters are available from the inbox
+- Verified: backend pytest (46 tests), changed-file Ruff, Python compile, API routes, and offline migration generation pass; one live Jobicy request returned 100 records and all 100 normalized with their source URL intact
+
+Frontend:
+- Added source-specific inbox sync controls, Jobicy search filtering, and We Work Remotely category selection; existing source filter reads the newly active feeds
+- Verified: frontend type-check and Next.js production build pass
+
+**Limit:** The local PostgreSQL service is unavailable, so migration `0007` cannot be applied here. Feed caches are process-local; multi-worker production deployments should add a shared cache before enabling frequent syncs.
 

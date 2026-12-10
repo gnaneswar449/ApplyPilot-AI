@@ -9,7 +9,7 @@ from sqlalchemy import and_, desc, func, or_, select
 from app.api.deps import CurrentUser, DbSession
 from app.models.opportunity import ConnectorSyncHistory, Opportunity, OpportunitySource
 from app.services.connector import ConnectorFactory
-from app.services.connectors import remote_ok  # noqa: F401 - registers the built-in connector
+from app.services.connectors import public_feeds, remote_ok  # noqa: F401 - registers the built-in connectors
 from app.services.connectors.remote_ok import parse_remote_ok_date
 from app.services.opportunity_quality import listing_identity, normalize_identity_part
 
@@ -18,6 +18,8 @@ router = APIRouter()
 
 class SyncRequest(BaseModel):
     tags: Optional[List[str] | str] = None
+    category: Optional[str] = None
+    search: Optional[str] = None
 
 
 def _opportunity_values(job: Any, user_id: UUID, source_id: UUID) -> Dict[str, Any]:

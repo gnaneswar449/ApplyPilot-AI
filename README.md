@@ -188,12 +188,14 @@ ApplyPilot requests read-only mailbox access. It reviews recent email-alert mess
 
 1. Create an account and sign in.
 2. Upload a PDF or DOCX from **Resume Studio** and confirm its parsing status.
-3. Open **Opportunity Inbox** and select **Sync Remote OK**. Add optional comma-separated tags such as `python, design` to narrow the feed.
+3. Open **Opportunity Inbox** and sync Remote OK, Jobicy, or We Work Remotely. You can narrow Remote OK by tags, Jobicy by search, and We Work Remotely by category.
 4. Add skills and job preferences to your profile, then sort by match score or filter by score and eligibility state.
 5. Search, filter, or page through the imported listings. Use **Source** to open a job's original listing or **Prepare** to start an application packet.
 6. In the application packet, review the drafted cover letter, add verified form answers, select a resume version, and explicitly approve it. Open the employer's site yourself, then mark the packet submitted and track outcomes from **Applications**.
 
 Open **Resume Studio → Review extracted data** to analyze a job description, create a source-preserving role version, edit it, review ATS guidance, browse saved versions, and export a plain-text file. Tailoring and packet drafting are deterministic: they use facts detected in your profile and source resume and leave out missing information. Review every generated version before applying. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
+
+Remote sources keep their original listing links and source labels. [We Work Remotely's public RSS feed](https://weworkremotely.com/remote-job-rss-feed) asks users to attribute its links. [Jobicy's API guidance](https://jobicy.com/jobs-rss-feed) permits job-discovery products with source credit, original listing URLs, and cached hourly syncs; ApplyPilot follows those requirements.
 
 ## 🧑‍💻 Developer workflow
 
@@ -202,7 +204,7 @@ The backend and frontend can be checked independently:
 ```bash
 # Backend (from backend/ with the virtual environment active)
 python -m pytest tests -q
-ruff check app/services/connector.py app/services/connectors/remote_ok.py app/api/v1/endpoints/connectors.py app/api/v1/endpoints/opportunities.py app/models/opportunity.py tests/test_connector.py
+ruff check app tests
 ```
 
 ```bash
@@ -224,8 +226,9 @@ For migrations, run `alembic upgrade head` from `backend/` after configuring the
 | 6 | ATS resume studio | ✅ Implemented; database integration pending |
 | 7 | Application packet, approval, and tracking | ✅ Implemented; database migration pending |
 | 8 | Email job-alert import | ✅ Implemented; OAuth setup and migration pending |
-| 9 | Additional opportunity sources | ⏭️ Next |
-| 10–12 | Notifications, career insights, and deployment quality | Planned |
+| 9 | Additional opportunity sources | ✅ Implemented; migration pending |
+| 10 | Notifications and application tracker | ⏭️ Next |
+| 11–12 | Career insights and deployment quality | Planned |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

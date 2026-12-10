@@ -60,9 +60,11 @@ export default function InboxPage() {
   const [loading, setLoading] = useState(true)
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState("")
-  const [syncing, setSyncing] = useState(false)
+  const [syncing, setSyncing] = useState("")
   const [syncNotice, setSyncNotice] = useState("")
   const [tags, setTags] = useState("")
+  const [feedSearch, setFeedSearch] = useState("")
+  const [wwrCategory, setWwrCategory] = useState("")
   const [preparingId, setPreparingId] = useState("")
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -116,7 +118,7 @@ export default function InboxPage() {
   }, [query, company, location, source, workMode, employmentType, freshness, minimumScore, eligibility, sort, includeDuplicates, offset, reloadKey])
 
   async function syncRemoteOk() {
-    setSyncing(true)
+    setSyncing("remote_ok")
     setError("")
     setSyncNotice("")
     try {
@@ -124,11 +126,30 @@ export default function InboxPage() {
       const response = await api.post("/connectors/remote_ok/sync", normalizedTags.length ? { tags: normalizedTags } : {})
       setOffset(0)
       setReloadKey((value) => value + 1)
-      setSyncNotice(`${response.data.created_count} new jobs added; ${response.data.updated_count} existing jobs refreshed.`)
+      setSyncNotice(`Remote OK: ${response.data.created_count} new jobs added; ${response.data.updated_count} existing jobs refreshed.`)
     } catch {
       setError("Remote OK could not be synced. Check your connection and try again.")
     } finally {
-      setSyncing(false)
+      setSyncing("")
+    }
+  }
+
+  async function syncPublicFeed(connector: "jobicy" | "we_work_remotely") {
+    setSyncing(connector)
+    setError("")
+    setSyncNotice("")
+    try {
+      const payload = connector === "we_work_remotely"
+        ? { category: wwrCategory, search: feedSearch }
+        : { search: feedSearch }
+      const response = await api.post(`/connectors/${connector}/sync`, payload)
+      setOffset(0)
+      setReloadKey(value => value + 1)
+      setSyncNotice(`${response.data.display_name || (connector === "jobicy" ? "Jobicy" : "We Work Remotely")}: ${response.data.created_count} new listings added; ${response.data.updated_count} existing listings refreshed.`)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || "The public job feed could not be synced. Try again later.")
+    } finally {
+      setSyncing("")
     }
   }
 
@@ -189,11 +210,11 @@ export default function InboxPage() {
           <p className="mt-2 text-muted-foreground">Search, compare, and revisit jobs collected from your sources.</p>
           <p className="mt-1 text-xs text-muted-foreground">Match scores use the profile details you provide; confirm requirements on the original listing.</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input aria-label="Remote OK tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Sync tags: python, design" className={inputClass} />
-          <button type="button" onClick={syncRemoteOk} disabled={syncing} className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
-            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Syncing…" : "Sync Remote OK"}
-          </button>
+        <div className="grid gap-2 sm:grid-cols-2 lg:w-[34rem] lg:grid-cols-3">
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-3"><input aria-label="Feed search filter" value={feedSearch} onChange={event => setFeedSearch(event.target.value)} placeholder="Optional feed search: python, design" className={inputClass}/><input aria-label="Remote OK tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Remote OK tags" className={inputClass}/></div>
+          <button type="button" onClick={syncRemoteOk} disabled={!!syncing} className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${syncing === "remote_ok" ? "animate-spin" : ""}`} />{syncing === "remote_ok" ? "Syncing…" : "Sync Remote OK"}</button>
+          <button type="button" onClick={() => syncPublicFeed("jobicy")} disabled={!!syncing} className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-4 text-sm font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${syncing === "jobicy" ? "animate-spin" : ""}`} />{syncing === "jobicy" ? "Syncing…" : "Sync Jobicy"}</button>
+          <div className="flex gap-2"><select aria-label="We Work Remotely category" value={wwrCategory} onChange={event => setWwrCategory(event.target.value)} className={`${inputClass} min-w-0`}><option value="">All WWR roles</option><option value="support">Customer support</option><option value="product">Product</option><option value="full-stack">Full-stack</option><option value="backend">Back-end</option><option value="frontend">Front-end</option><option value="programming">Programming</option><option value="sales-marketing">Sales & marketing</option><option value="management-finance">Management & finance</option><option value="design">Design</option><option value="devops">DevOps</option><option value="other">Other</option></select><button type="button" onClick={() => syncPublicFeed("we_work_remotely")} disabled={!!syncing} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-3 text-sm font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${syncing === "we_work_remotely" ? "animate-spin" : ""}`} />{syncing === "we_work_remotely" ? "Syncing…" : "Sync WWR"}</button></div>
         </div>
       </div>
 
