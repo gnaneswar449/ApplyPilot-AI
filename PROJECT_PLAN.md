@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 0 (Repository Audit & Development Plan)
+**Status:** GOAL 3 (Opportunity Connector Framework)
 
 ## Technology Stack
 
@@ -140,4 +140,19 @@ Frontend:
 - Built on existing auth/infra with user isolation
 
 Acceptance criteria met: user can upload, parse, review, edit, and save a resume reliably; master resume is verified source of truth for future resume generation.
+
+### GOAL 3 — Opportunity Connector Framework — COMPLETE & VERIFIED
+Backend:
+- Connector registry validates connector implementations and records successful sync separately from failed attempts
+- Remote OK public JSON connector supports validated tag filters, normalizes source rows, and preserves the original Remote OK apply URL/source attribution
+- Authenticated endpoints list active sources, trigger per-user syncs, expose sync history, and return the user's opportunities
+- Opportunity ingestion is idempotent per user/source listing; sync history records fetched, created, updated, and failed outcomes
+- Alembic migration `0003_opportunity_connectors` creates source, opportunity, and sync-history tables and activates Remote OK
+- Verified: backend pytest (16 tests), connector Ruff checks, application route import, Python compile, and offline migration SQL generation all pass
+
+Frontend:
+- Opportunity Inbox can trigger a Remote OK sync with optional comma-separated tags and reports the sync results
+- Inbox reads opportunities from the authenticated API and refreshes after a successful sync
+
+Acceptance criteria met: users can sync a documented public source into their own opportunity inbox and review per-sync outcomes.
 

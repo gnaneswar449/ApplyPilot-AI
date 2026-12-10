@@ -6,13 +6,16 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Activity, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Activity, AlertCircle, RefreshCw } from "lucide-react"
 import Link from "next/link"
 
 export default function InboxPage() {
   const [opportunities, setOpportunities] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [syncing, setSyncing] = useState(false)
+  const [syncNotice, setSyncNotice] = useState("")
+  const [tags, setTags] = useState("")
 
   useEffect(() => {
     let cancelled = false
@@ -29,6 +32,23 @@ export default function InboxPage() {
     load()
     return () => { cancelled = true }
   }, [])
+
+  async function syncRemoteOk() {
+    setSyncing(true)
+    setError("")
+    setSyncNotice("")
+    try {
+      const normalizedTags = tags.split(",").map((tag) => tag.trim()).filter(Boolean)
+      const response = await api.post("/connectors/remote_ok/sync", normalizedTags.length ? { tags: normalizedTags } : {})
+      const refreshed = await api.get("/opportunities/?limit=20")
+      setOpportunities(refreshed.data || [])
+      setSyncNotice(`${response.data.created_count} new jobs added; ${response.data.updated_count} existing jobs refreshed.`)
+    } catch {
+      setError("Remote OK could not be synced. Check your connection and try again.")
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -56,13 +76,37 @@ export default function InboxPage() {
             All collected opportunities from your connected sources
           </p>
         </div>
-        <Link
-          href="/resume-studio"
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 text-sm font-medium"
-        >
-          Create Resume
-        </Link>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            aria-label="Remote OK tags"
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="Filter tags, e.g. python, design"
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            onClick={syncRemoteOk}
+            disabled={syncing}
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing…" : "Sync Remote OK"}
+          </button>
+          <Link
+            href="/resume-studio"
+            className="px-4 py-2 bg-secondary text-secondary-foreground rounded-md hover:bg-secondary/80 text-sm font-medium text-center"
+          >
+            Resume Studio
+          </Link>
+        </div>
       </div>
+
+      {syncNotice && (
+        <div role="status" className="rounded-lg border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-300">
+          {syncNotice}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive border border-destructive/20">

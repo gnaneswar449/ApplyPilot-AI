@@ -1,10 +1,7 @@
 import abc
-import asyncio
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
-
-from app.core.config import settings
 
 
 @dataclass
@@ -92,11 +89,12 @@ class Connector(abc.ABC):
     def record_sync(self, success: bool, error: Optional[str] = None):
         """Update sync metadata after a fetch attempt."""
         now = time.time()
-        self.status.last_sync = now
+        self.status.last_attempt = now
         if error:
             self.status.error = error
             self.status.retry_count += 1
-        elif self.status.last_sync is None or success:
+        elif success:
+            self.status.last_sync = now
             self.status.error = None
             self.status.retry_count = 0
 
@@ -109,6 +107,8 @@ class ConnectorFactory:
     @classmethod
     def register(cls, name: str):
         def wrapper(connector_class: type):
+            if not issubclass(connector_class, Connector):
+                raise TypeError("Registered connectors must inherit from Connector")
             cls._registry[name] = connector_class
             return connector_class
 
@@ -122,7 +122,7 @@ class ConnectorFactory:
 
     @classmethod
     def list_registered(cls) -> List[str]:
-        return list(cls._registry.keys())
+        return sorted(cls._registry.keys())
 
     @classmethod
     async def create(cls, name: str, **credentials) -> Optional[Connector]:

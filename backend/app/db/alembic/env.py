@@ -18,6 +18,7 @@ from app.core.database import Base  # noqa: E402
 # import all models so they are registered on Base.metadata
 import app.models.user  # noqa: E402,F401
 import app.models.profile  # noqa: E402,F401
+import app.models.opportunity  # noqa: E402,F401
 
 # this is the Alembic Config object
 config = context.config

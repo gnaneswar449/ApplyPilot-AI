@@ -9,8 +9,7 @@ from app.models.base import Base, SoftDeleteMixin, TimestampMixin, UUIDMixin
 if TYPE_CHECKING:
     from app.models.profile import CareerProfile, CareerPreference
     from app.models.resume import MasterResume
-    from app.models.opportunity import SavedOpportunity
-    from app.models.application import Application
+    from app.models.opportunity import Opportunity
 
 
 class User(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
@@ -40,11 +39,8 @@ class User(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     master_resume: Mapped[Optional["MasterResume"]] = relationship(
         "MasterResume", back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
-    saved_opportunities: Mapped[List["SavedOpportunity"]] = relationship(
-        "SavedOpportunity", back_populates="user", cascade="all, delete-orphan"
-    )
-    applications: Mapped[List["Application"]] = relationship(
-        "Application", back_populates="user", cascade="all, delete-orphan"
+    opportunities: Mapped[List["Opportunity"]] = relationship(
+        "Opportunity", back_populates="user", cascade="all, delete-orphan"
     )
 
     def __repr__(self) -> str:  # pragma: no cover

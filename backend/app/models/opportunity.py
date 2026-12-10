@@ -1,9 +1,9 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import DateTime, String, Text, ForeignKey, Integer, Boolean, ARRAY, JSONB
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import DateTime, String, Text, ForeignKey, Integer, Boolean, ARRAY, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, SoftDeleteMixin, TimestampMixin, UUIDMixin
@@ -23,7 +23,8 @@ class OpportunitySource(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     permission_scope: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
-    user: Mapped[Optional["User"]] = relationship("User", back_populates="sources")
+    opportunities: Mapped[List["Opportunity"]] = relationship(back_populates="source")
+    sync_history: Mapped[List["ConnectorSyncHistory"]] = relationship(back_populates="source")
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<OpportunitySource(name={self.name})>"
@@ -31,6 +32,9 @@ class OpportunitySource(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
 
 class Opportunity(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "opportunities"
+    __table_args__ = (
+        UniqueConstraint("source_id", "source_internal_id", "user_id", name="uq_opportunity_source_user"),
+    )
 
     source_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("opportunity_sources.id", ondelete="SET NULL"), nullable=True, index=True
@@ -66,11 +70,32 @@ class Opportunity(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     match_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     match_explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), nullable=True, index=True
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    user: Mapped[Optional["User"]] = relationship("User", back_populates="opportunities")
+    user: Mapped["User"] = relationship("User", back_populates="opportunities")
+    source: Mapped[Optional[OpportunitySource]] = relationship(back_populates="opportunities")
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Opportunity(title={self.title}, company={self.company})>"
+
+
+class ConnectorSyncHistory(Base, UUIDMixin, TimestampMixin):
+    __tablename__ = "connector_sync_history"
+
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opportunity_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    fetched_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    source: Mapped[OpportunitySource] = relationship(back_populates="sync_history")
