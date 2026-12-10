@@ -1,119 +1,255 @@
+<div align="center">
+
 # ApplyPilot AI
 
-Automated Job Discovery, Resume Intelligence & Application Agent.
+### A clearer, more focused way to move your job search forward.
 
-## Vision
+Discover relevant opportunities, keep your career profile organized, and bring your application workflow into one workspace.
 
-**Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.**
+[**Get started**](#-quick-start) · [**See what works today**](#-product-status) · [**Explore the roadmap**](#-roadmap) · [**Open the project plan**](./PROJECT_PLAN.md)
 
-ApplyPilot AI helps students, freshers, and professionals discover relevant job opportunities, create customized ATS-friendly resumes, and manage their applications from one centralized workspace.
+<br />
 
-## Status
+[![Next.js](https://img.shields.io/badge/Next.js-14-111827?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/Data-PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Dev-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
-Milestone-based development in progress. See [PROJECT_PLAN.md](./PROJECT_PLAN.md) for goals, acceptance criteria, and the connector feasibility matrix.
+</div>
 
-## Technology Stack
+---
 
-- **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui
-- **Backend:** Python FastAPI, SQLAlchemy (async), Alembic
-- **Database:** PostgreSQL
-- **Auth:** JWT + bcrypt
-- **AI:** OpenAI-compatible LLM API
-- **Container:** Docker + docker-compose
+## On this page
 
-## Quick Start
+<p align="center">
+  <a href="#-product-status">Product status</a> ·
+  <a href="#-how-it-fits-together">Architecture</a> ·
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-developer-workflow">Developer workflow</a> ·
+  <a href="#-roadmap">Roadmap</a> ·
+  <a href="#-security-and-privacy">Security</a>
+</p>
 
-### Prerequisites
+## ✨ Product status
 
-- Docker & docker-compose
-- Node.js 18+ (for local frontend dev)
-- Python 3.11+ (for local backend dev)
+ApplyPilot AI is under active, milestone-based development. **The project is currently through Goal 3: Opportunity Connector Framework.** The product is usable as a foundation, with more of the job-search journey still on the roadmap.
 
-### Using Docker (recommended)
+| Capability | Status | What you can do |
+| --- | :---: | --- |
+| Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
+| Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
+| Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
+| Opportunity inbox | 🟡 MVP | Review collected jobs and open the original listing |
+| Search, sorting, and advanced filters | 🛠️ Next | Planned as part of the unified inbox milestone |
+| Explainable job matching | 🛠️ Planned | Match scores and eligibility explanations are not active yet |
+| Resume tailoring and application tracking | 🛠️ Planned | Future milestones; no automatic application submission is offered today |
 
-```bash
-# 1. Clone / open this folder
-cd applypilot-ai
+> **Source transparency:** Remote OK is the first active connector. Other job platforms are not shown as connected until a working, authorized integration is available. Listings link back to their original Remote OK page.
 
-# 2. Copy environment config and edit values
-cp .env.example .env
-# Edit .env with your API keys, DB credentials, OAuth secrets, etc.
+## 🧭 How it fits together
 
-# 3. Start all services
-docker-compose up --build
-
-# 4. Access the application
-# Frontend: http://localhost:3000
-# Backend API: http://localhost:8000
-# API docs: http://localhost:8000/docs
+```mermaid
+flowchart LR
+    Person[Job seeker] --> Web[ApplyPilot web app]
+    Web -->|Authenticated API requests| API[FastAPI]
+    API --> DB[(PostgreSQL)]
+    API --> Files[Private resume files]
+    API -->|Public jobs feed| RemoteOK[Remote OK]
+    RemoteOK -->|Normalized listings| API
+    API -->|Per-user inbox and sync history| Web
 ```
 
-### Local Development (without Docker)
+### Built with
+
+| Area | Tools |
+| --- | --- |
+| Web app | Next.js 14 App Router, React, TypeScript, Tailwind CSS |
+| API | Python 3.11+, FastAPI, Pydantic |
+| Data | PostgreSQL, SQLAlchemy async, Alembic migrations |
+| Identity | JWT access and refresh tokens, bcrypt password hashing |
+| Resume files | Local development storage, organized by user |
+| Local services | Docker Compose, PostgreSQL, Redis |
+
+## 🚀 Quick start
+
+### Option A — Docker Compose
+
+**Requirements:** Docker Desktop with Compose enabled.
+
+<details>
+<summary><strong>Show setup steps</strong></summary>
+
+1. Clone the repository and enter it:
+
+   ```bash
+   git clone https://github.com/gnaneswar449/ApplyPilot-AI.git
+   cd ApplyPilot-AI
+   ```
+
+2. Create your local environment file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   In `.env`, set a strong `SECRET_KEY` and update `POSTGRES_PASSWORD`. For Docker Compose, set the database host to the Compose service name:
+
+   ```dotenv
+   DATABASE_URL=postgresql+asyncpg://applypilot:your-password@postgres:5432/applypilot
+   POSTGRES_PASSWORD=your-password
+   ```
+
+3. Build and start the services:
+
+   ```bash
+   docker compose up --build
+   ```
+
+4. Open the app and API:
+
+   | Service | Address |
+   | --- | --- |
+   | ApplyPilot | [http://localhost:3000](http://localhost:3000) |
+   | API documentation | [http://localhost:8000/docs](http://localhost:8000/docs) |
+   | Health check | [http://localhost:8000/health](http://localhost:8000/health) |
+
+</details>
+
+### Option B — Run services locally
+
+**Requirements:** Python 3.11+, Node.js 18+, npm, and a running PostgreSQL instance. Redis is included in the stack for future background work; the current connector sync is request-driven.
+
+<details>
+<summary><strong>Show backend and frontend setup</strong></summary>
 
 #### Backend
 
 ```bash
 cd backend
-python -m venv venv
-venv\Scripts\activate      # Windows
-# or
-source venv/bin/activate   # macOS/Linux
+python -m venv .venv
+```
 
+Activate the environment and copy the example environment file into `backend/`:
+
+```bash
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+Copy-Item ..\.env.example .env
+
+# macOS / Linux
+source .venv/bin/activate
 cp ../.env.example .env
+```
+
+Edit `backend/.env` with your local PostgreSQL credentials, then install dependencies and start the API:
+
+```bash
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
+Set `DATABASE_URL` in `backend/.env` to the connection string for your local PostgreSQL instance.
+
 #### Frontend
+
+In a second terminal:
 
 ```bash
 cd frontend
-cp ../.env.example .env.local  # adjust as needed
-npm install
+npm ci
+```
+
+Create `frontend/.env.local` with the API address, then start Next.js:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+```bash
 npm run dev
 ```
 
-## Project Structure
+</details>
 
-```
-backend/   # FastAPI application
-frontend/  # Next.js application
-docs/      # Connector feasibility matrix, setup guides
-```
+## 🧪 Try the current workflow
 
-## Key Features (Planned / In Progress)
+1. Create an account and sign in.
+2. Upload a PDF or DOCX from **Resume Studio** and confirm its parsing status.
+3. Open **Opportunity Inbox** and select **Sync Remote OK**. Add optional comma-separated tags such as `python, design` to narrow the feed.
+4. Review the imported listings and use **View** to open the original source page.
 
-1. User authentication & career profile
-2. Master resume upload & parsing (PDF/DOCX)
-3. Automated opportunity discovery (connectors)
-4. Unified opportunity inbox with search & filters
-5. Intelligent relevance filtering & explainable matching
-6. ATS resume studio (tailoring, preview, export)
-7. Application agent (packet prep, approval, submission)
-8. Email job-alert integration (OAuth)
-9. Application tracker & notifications
-10. Career intelligence (skill gaps, interview prep)
+Parsed resume data is available from the authenticated resume API; an in-app review and editing screen is still on the roadmap. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
 
-## Security
+## 🧑‍💻 Developer workflow
 
-- All secrets via environment variables (`.env`, never committed)
-- User data isolated per account
-- OAuth tokens encrypted at rest
-- Least-privilege email scopes
-
-## Testing
+The backend and frontend can be checked independently:
 
 ```bash
-# Backend tests
-cd backend
-pytest
-
-# Frontend tests
-cd frontend
-npm test
+# Backend (from backend/ with the virtual environment active)
+python -m pytest tests -q
+ruff check app/services/connector.py app/services/connectors/remote_ok.py app/api/v1/endpoints/connectors.py app/api/v1/endpoints/opportunities.py app/models/opportunity.py tests/test_connector.py
 ```
 
-## License
+```bash
+# Frontend (from frontend/)
+npm run type-check
+npm run build
+```
 
-Private / Internal use.
+For migrations, run `alembic upgrade head` from `backend/` after configuring the database. The API schema is available at `/docs` while the backend is running.
+
+## 🗺️ Roadmap
+
+| Goal | Focus | State |
+| --- | --- | :---: |
+| 0–2 | Repository foundation, authentication, and master resume | ✅ Complete |
+| 3 | Connector framework and first working source | ✅ Complete |
+| 4 | Searchable, filterable opportunity inbox | ⏭️ Next |
+| 5 | Relevance scoring and eligibility explanations | Planned |
+| 6–8 | Resume studio, application preparation, and email alerts | Planned |
+| 9–12 | More sources, tracking, career insights, and deployment quality | Planned |
+
+See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
+
+## 🔐 Security and privacy
+
+- Secrets belong in local environment files. **Never commit `.env` or production credentials.**
+- API routes that expose personal data require authentication and scope data to the signed-in user.
+- Resume uploads are validated by file type and size, then stored in the local development storage directory.
+- Keep `SECRET_KEY` and database credentials unique and strong outside local development.
+- External job listings remain attributed to their source and link to the original listing.
+
+## 📁 Repository map
+
+```text
+.
+├── backend/
+│   ├── app/api/          # FastAPI routes
+│   ├── app/models/       # SQLAlchemy data models
+│   ├── app/services/     # Resume parsing and source connectors
+│   ├── app/db/alembic/   # Database migrations
+│   └── tests/            # Backend tests
+├── frontend/
+│   ├── app/              # Next.js pages
+│   ├── components/       # Shared UI and layout
+│   └── lib/              # API client and authentication helpers
+├── docker-compose.yml
+├── PROJECT_PLAN.md
+└── README.md
+```
+
+## 📄 License
+
+Private / internal use. No license is granted by this repository.
+
+<div align="center">
+
+<sub>Built to make the job search feel a little more manageable.</sub>
+
+<br />
+
+<a href="#applypilot-ai">Back to top ↑</a>
+
+</div>
