@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 3 (Opportunity Connector Framework)
+**Status:** GOAL 4 (Unified Opportunity Inbox) — implementation complete; live migration apply pending local database access.
 
 ## Technology Stack
 
@@ -155,4 +155,20 @@ Frontend:
 - Inbox reads opportunities from the authenticated API and refreshes after a successful sync
 
 Acceptance criteria met: users can sync a documented public source into their own opportunity inbox and review per-sync outcomes.
+
+### GOAL 4 — Unified Opportunity Inbox — IMPLEMENTED; DATABASE APPLY PENDING
+Backend:
+- Opportunity listing API supports full-text search, company/location/source/work-mode/employment/freshness filters, five sort orders, and bounded offset pagination
+- Freshness is derived from the last source verification: fresh within 7 days, stale after 7 days, unknown when unverified
+- Sync ingestion detects repeated listings by normalized title, company, and location; duplicate rows link to the original record and remain hidden by default
+- Alembic migration `0004_opportunity_quality` adds the duplicate relationship
+- Verified: backend pytest (20 tests), Ruff on changed backend files, Python compile, OpenAPI generation, and offline migration SQL generation all pass
+
+Frontend:
+- Inbox now has responsive search and filter controls, dynamic active-source options, sorting, result counts, and pagination
+- Freshness and duplicate status appear with each listing; users can choose to include detected duplicates
+- Dashboard consumes the paginated opportunity response
+- Verified: TypeScript type-check and Next.js production build pass
+
+**Environment limitation:** No PostgreSQL server is listening locally and the Docker daemon is stopped, so migration `0004` could not be applied to a live database here. Run `alembic upgrade head` from `backend/` before using the new filters against a database.
 

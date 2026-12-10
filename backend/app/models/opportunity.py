@@ -73,9 +73,13 @@ class Opportunity(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    duplicate_of_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opportunities.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     user: Mapped["User"] = relationship("User", back_populates="opportunities")
     source: Mapped[Optional[OpportunitySource]] = relationship(back_populates="opportunities")
+    duplicate_of: Mapped[Optional["Opportunity"]] = relationship(remote_side="Opportunity.id", uselist=False)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Opportunity(title={self.title}, company={self.company})>"

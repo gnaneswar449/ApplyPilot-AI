@@ -1,20 +1,19 @@
 from datetime import datetime, timezone
 from typing import Annotated, Any, Dict, List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select, desc
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import and_, desc, func, or_, select
 
-from app.api.deps import CurrentUser, get_db_session
+from app.api.deps import CurrentUser, DbSession
 from app.models.opportunity import ConnectorSyncHistory, Opportunity, OpportunitySource
 from app.services.connector import ConnectorFactory
 from app.services.connectors import remote_ok  # noqa: F401 - registers the built-in connector
 from app.services.connectors.remote_ok import parse_remote_ok_date
+from app.services.opportunity_quality import listing_identity, normalize_identity_part
 
 router = APIRouter()
-DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 
 class SyncRequest(BaseModel):
@@ -112,20 +111,52 @@ async def sync_connector(
         jobs, summary = await connector.fetch_opportunities(**config)
         created_count = 0
         updated_count = 0
-        for job in jobs:
-            values = _opportunity_values(job, current_user.id, source.id)
+        existing_by_source_id = {}
+        canonical_ids_by_identity = {}
+        if jobs:
+            source_internal_ids = {job.id for job in jobs}
+            title_keys = {normalize_identity_part(job.title) for job in jobs}
+            company_keys = {normalize_identity_part(job.company) for job in jobs}
             existing_result = await db.execute(
                 select(Opportunity).where(
-                    Opportunity.source_id == source.id,
-                    Opportunity.source_internal_id == job.id,
                     Opportunity.user_id == current_user.id,
+                    or_(
+                        and_(
+                            Opportunity.source_id == source.id,
+                            Opportunity.source_internal_id.in_(source_internal_ids),
+                        ),
+                        and_(
+                            Opportunity.deleted_at.is_(None),
+                            func.lower(func.trim(Opportunity.title)).in_(title_keys),
+                            func.lower(func.trim(Opportunity.company)).in_(company_keys),
+                        ),
+                    ),
                 )
             )
-            opportunity = existing_result.scalar_one_or_none()
+            for existing in existing_result.scalars().all():
+                if existing.source_id == source.id and existing.source_internal_id:
+                    existing_by_source_id[existing.source_internal_id] = existing
+                if existing.deleted_at is None and not existing.is_duplicate:
+                    identity = listing_identity(existing.title, existing.company, existing.location)
+                    if identity:
+                        canonical_ids_by_identity.setdefault(identity, existing.id)
+
+        for job in jobs:
+            values = _opportunity_values(job, current_user.id, source.id)
+            opportunity = existing_by_source_id.get(job.id)
             if opportunity is None:
-                db.add(Opportunity(**values))
+                identity = listing_identity(job.title, job.company, job.location)
+                canonical_id = canonical_ids_by_identity.get(identity) if identity else None
+                values["is_duplicate"] = canonical_id is not None
+                values["duplicate_of_id"] = canonical_id
+                opportunity = Opportunity(id=uuid4(), **values)
+                db.add(opportunity)
+                if identity and canonical_id is None:
+                    canonical_ids_by_identity[identity] = opportunity.id
                 created_count += 1
             else:
+                values["is_duplicate"] = opportunity.is_duplicate
+                values["duplicate_of_id"] = opportunity.duplicate_of_id
                 for key, value in values.items():
                     setattr(opportunity, key, value)
                 updated_count += 1

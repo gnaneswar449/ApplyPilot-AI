@@ -19,7 +19,7 @@ export default function DashboardPage() {
     async function load() {
       try {
         const oppsRes = await api.get("/opportunities/?limit=5")
-        if (!cancelled) setOpportunities(oppsRes.data || [])
+        if (!cancelled) setOpportunities(oppsRes.data.items || [])
       } catch (err: any) {
         if (!cancelled) setError("Unable to load dashboard data.")
       } finally {

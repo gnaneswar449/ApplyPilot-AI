@@ -33,15 +33,15 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI is under active, milestone-based development. **The project is currently through Goal 3: Opportunity Connector Framework.** The product is usable as a foundation, with more of the job-search journey still on the roadmap.
+ApplyPilot AI is under active, milestone-based development. **Goal 4, the Unified Opportunity Inbox, is implemented; its new database migration still needs to be applied in an environment with PostgreSQL available.** More of the job-search journey remains on the roadmap.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
 | Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
 | Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
-| Opportunity inbox | 🟡 MVP | Review collected jobs and open the original listing |
-| Search, sorting, and advanced filters | 🛠️ Next | Planned as part of the unified inbox milestone |
+| Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
+| Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
 | Explainable job matching | 🛠️ Planned | Match scores and eligibility explanations are not active yet |
 | Resume tailoring and application tracking | 🛠️ Planned | Future milestones; no automatic application submission is offered today |
 
@@ -178,7 +178,7 @@ npm run dev
 1. Create an account and sign in.
 2. Upload a PDF or DOCX from **Resume Studio** and confirm its parsing status.
 3. Open **Opportunity Inbox** and select **Sync Remote OK**. Add optional comma-separated tags such as `python, design` to narrow the feed.
-4. Review the imported listings and use **View** to open the original source page.
+4. Search, filter, sort, or page through the imported listings. Use **View** to open a job's original source page.
 
 Parsed resume data is available from the authenticated resume API; an in-app review and editing screen is still on the roadmap. The Remote OK sync endpoint requires an authenticated user. Each user's imported listings and sync history are stored separately.
 

@@ -1,37 +1,108 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
+import { Activity, AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal } from "lucide-react"
 import { api } from "@/lib/api"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Activity, AlertCircle, RefreshCw } from "lucide-react"
-import Link from "next/link"
+
+type Opportunity = {
+  id: string
+  title: string
+  company: string
+  location: string
+  work_mode: string
+  employment_type: string
+  source_platform: string
+  original_application_url: string
+  posted_date: string | null
+  last_verified_date: string | null
+  freshness_status: "fresh" | "stale" | "unknown"
+  is_duplicate: boolean
+  duplicate_of_id: string | null
+}
+
+type OpportunityPage = {
+  items: Opportunity[]
+  total: number
+  limit: number
+  offset: number
+}
+
+const PAGE_SIZE = 20
+const inputClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 export default function InboxPage() {
-  const [opportunities, setOpportunities] = useState<any[]>([])
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([])
+  const [sourceOptions, setSourceOptions] = useState<string[]>([])
+  const [total, setTotal] = useState(0)
+  const [offset, setOffset] = useState(0)
+  const [query, setQuery] = useState("")
+  const [company, setCompany] = useState("")
+  const [location, setLocation] = useState("")
+  const [source, setSource] = useState("")
+  const [workMode, setWorkMode] = useState("")
+  const [employmentType, setEmploymentType] = useState("")
+  const [freshness, setFreshness] = useState("")
+  const [sort, setSort] = useState("recent")
+  const [includeDuplicates, setIncludeDuplicates] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [fetching, setFetching] = useState(false)
   const [error, setError] = useState("")
   const [syncing, setSyncing] = useState(false)
   const [syncNotice, setSyncNotice] = useState("")
   const [tags, setTags] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    async function load() {
-      try {
-        const res = await api.get("/opportunities/?limit=20")
-        if (!cancelled) setOpportunities(res.data || [])
-      } catch (err: any) {
-        if (!cancelled) setError("Unable to load opportunities.")
-      } finally {
-        if (!cancelled) setLoading(false)
+    api.get("/connectors").then((response) => {
+      if (!cancelled) {
+        setSourceOptions((response.data || []).filter((connector: { is_active: boolean }) => connector.is_active).map((connector: { display_name: string }) => connector.display_name))
       }
-    }
-    load()
+    }).catch(() => undefined)
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      setFetching(true)
+      setError("")
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), sort })
+      if (query.trim()) params.set("q", query.trim())
+      if (company.trim()) params.set("company", company.trim())
+      if (location.trim()) params.set("location", location.trim())
+      if (source) params.set("source", source)
+      if (workMode) params.set("work_mode", workMode)
+      if (employmentType) params.set("employment_type", employmentType)
+      if (freshness) params.set("freshness", freshness)
+      if (includeDuplicates) params.set("include_duplicates", "true")
+
+      try {
+        const response = await api.get<OpportunityPage>(`/opportunities/?${params.toString()}`)
+        if (!cancelled) {
+          setOpportunities(response.data.items || [])
+          setTotal(response.data.total || 0)
+        }
+      } catch {
+        if (!cancelled) setError("Unable to load opportunities. Try again in a moment.")
+      } finally {
+        if (!cancelled) {
+          setFetching(false)
+          setLoading(false)
+        }
+      }
+    }, query ? 250 : 0)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [query, company, location, source, workMode, employmentType, freshness, sort, includeDuplicates, offset, reloadKey])
 
   async function syncRemoteOk() {
     setSyncing(true)
@@ -40,8 +111,8 @@ export default function InboxPage() {
     try {
       const normalizedTags = tags.split(",").map((tag) => tag.trim()).filter(Boolean)
       const response = await api.post("/connectors/remote_ok/sync", normalizedTags.length ? { tags: normalizedTags } : {})
-      const refreshed = await api.get("/opportunities/?limit=20")
-      setOpportunities(refreshed.data || [])
+      setOffset(0)
+      setReloadKey((value) => value + 1)
       setSyncNotice(`${response.data.created_count} new jobs added; ${response.data.updated_count} existing jobs refreshed.`)
     } catch {
       setError("Remote OK could not be synced. Check your connection and try again.")
@@ -50,18 +121,34 @@ export default function InboxPage() {
     }
   }
 
-  if (loading) {
+  function clearFilters() {
+    setQuery("")
+    setCompany("")
+    setLocation("")
+    setSource("")
+    setWorkMode("")
+    setEmploymentType("")
+    setFreshness("")
+    setSort("recent")
+    setIncludeDuplicates(false)
+    setOffset(0)
+  }
+
+  function changeFilter(setter: (value: string) => void, value: string) {
+    setter(value)
+    setOffset(0)
+  }
+
+  const firstResult = total === 0 ? 0 : offset + 1
+  const lastResult = Math.min(offset + opportunities.length, total)
+
+  if (loading && opportunities.length === 0) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Opportunity Inbox</h1>
-        <Card className="p-6">
-          <CardHeader>
-            <CardTitle>Loading opportunities</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-6 w-48" /><Skeleton className="h-6 w-32" />
-            <Skeleton className="h-6 w-40" />
-          </CardContent>
+        <Card>
+          <CardHeader><CardTitle>Loading your inbox</CardTitle><CardDescription>Getting your latest opportunities…</CardDescription></CardHeader>
+          <CardContent className="space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></CardContent>
         </Card>
       </div>
     )
@@ -69,110 +156,83 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Opportunity Inbox</h1>
-          <p className="text-muted-foreground">
-            All collected opportunities from your connected sources
-          </p>
+          <p className="mb-1 text-sm font-medium text-primary">YOUR OPPORTUNITY PIPELINE</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Opportunity Inbox</h1>
+          <p className="mt-2 text-muted-foreground">Search, compare, and revisit jobs collected from your sources.</p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            aria-label="Remote OK tags"
-            value={tags}
-            onChange={(event) => setTags(event.target.value)}
-            placeholder="Filter tags, e.g. python, design"
-            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            onClick={syncRemoteOk}
-            disabled={syncing}
-            className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Syncing…" : "Sync Remote OK"}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input aria-label="Remote OK tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="Sync tags: python, design" className={inputClass} />
+          <button type="button" onClick={syncRemoteOk} disabled={syncing} className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Syncing…" : "Sync Remote OK"}
           </button>
-          <Link
-            href="/resume-studio"
-            className="px-4 py-2 bg-secondary text-secondary-foreground rounded-md hover:bg-secondary/80 text-sm font-medium text-center"
-          >
-            Resume Studio
-          </Link>
         </div>
       </div>
 
-      {syncNotice && (
-        <div role="status" className="rounded-lg border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-300">
-          {syncNotice}
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive border border-destructive/20">
-          {error}
-        </div>
-      )}
+      {syncNotice && <div role="status" className="rounded-lg border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-300">{syncNotice}</div>}
+      {error && <div role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">{error}</div>}
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Activity className="h-4 w-4" /> Opportunities
-          </CardTitle>
-          <CardDescription>
-            {opportunities.length} {opportunities.length === 1 ? "opportunity" : "opportunities"} found
-          </CardDescription>
+        <CardHeader className="pb-4">
+          <CardTitle className="flex items-center gap-2 text-lg"><SlidersHorizontal className="h-4 w-4" /> Find the right role</CardTitle>
+          <CardDescription>Filters apply to your saved listings. Duplicate roles stay hidden unless you choose to show them.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="relative sm:col-span-2 xl:col-span-2">
+              <span className="sr-only">Search jobs</span><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <input value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} placeholder="Search title, company, location, or description" className={`${inputClass} pl-9`} />
+            </label>
+            <label><span className="sr-only">Company</span><input value={company} onChange={(event) => changeFilter(setCompany, event.target.value)} placeholder="Company" className={inputClass} /></label>
+            <label><span className="sr-only">Location</span><input value={location} onChange={(event) => changeFilter(setLocation, event.target.value)} placeholder="Location" className={inputClass} /></label>
+            <label><span className="sr-only">Source</span><select value={source} onChange={(event) => changeFilter(setSource, event.target.value)} className={inputClass}><option value="">All sources</option>{sourceOptions.map((sourceName) => <option key={sourceName} value={sourceName}>{sourceName}</option>)}</select></label>
+            <label><span className="sr-only">Work mode</span><select value={workMode} onChange={(event) => changeFilter(setWorkMode, event.target.value)} className={inputClass}><option value="">Any work mode</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
+            <label><span className="sr-only">Employment type</span><select value={employmentType} onChange={(event) => changeFilter(setEmploymentType, event.target.value)} className={inputClass}><option value="">Any employment type</option><option value="full-time">Full-time</option><option value="part-time">Part-time</option><option value="contract">Contract</option><option value="internship">Internship</option></select></label>
+            <label><span className="sr-only">Listing freshness</span><select value={freshness} onChange={(event) => changeFilter(setFreshness, event.target.value)} className={inputClass}><option value="">Any freshness</option><option value="fresh">Verified within 7 days</option><option value="stale">Needs refresh</option><option value="unknown">Not verified</option></select></label>
+            <label><span className="sr-only">Sort opportunities</span><select value={sort} onChange={(event) => changeFilter(setSort, event.target.value)} className={inputClass}><option value="recent">Recently posted</option><option value="oldest">Oldest posted</option><option value="verified">Recently verified</option><option value="company">Company A–Z</option><option value="title">Role A–Z</option></select></label>
+          </div>
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={includeDuplicates} onChange={(event) => { setIncludeDuplicates(event.target.checked); setOffset(0) }} className="h-4 w-4 rounded border-input accent-primary" />Show detected duplicates</label>
+            <button type="button" onClick={clearFilters} className="self-start text-sm font-medium text-primary hover:underline sm:self-auto">Clear filters</button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div><CardTitle className="flex items-center gap-2 text-lg"><Activity className="h-4 w-4" /> Opportunities</CardTitle><CardDescription>{total.toLocaleString()} {total === 1 ? "role" : "roles"} match your current view</CardDescription></div>
+          <span aria-live="polite" className="text-sm text-muted-foreground">{fetching ? "Updating results…" : total > 0 ? `Showing ${firstResult}–${lastResult} of ${total}` : ""}</span>
         </CardHeader>
         <CardContent>
           {opportunities.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground">
-              <AlertCircle className="mx-auto h-8 w-8 mb-2 opacity-50" />
-              <p className="text-sm">No opportunities yet.</p>
-              <p className="text-xs mt-1">
-                Connect a source or import job-alert emails to begin discovering opportunities.
-              </p>
+            <div className="py-12 text-center text-muted-foreground">
+              <AlertCircle className="mx-auto mb-3 h-8 w-8 opacity-50" />
+              <p className="font-medium text-foreground">{total === 0 && (query || company || location || source || workMode || employmentType || freshness) ? "No roles match these filters" : "Your inbox is ready for its first roles"}</p>
+              <p className="mt-1 text-sm">{total === 0 && (query || company || location || source || workMode || employmentType || freshness) ? "Try widening your search or clearing some filters." : "Sync Remote OK above to bring in current remote opportunities."}</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead className="text-right">Match</TableHead>
-                  <TableHead className="w-32">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {opportunities.map((opp) => (
-                  <TableRow key={opp.id}>
-                    <TableCell className="font-medium">{opp.title}</TableCell>
-                    <TableCell>{opp.company}</TableCell>
-                    <TableCell>{opp.location}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="text-xs">
-                        {opp.source_platform}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      {opp.match_score != null ? `${opp.match_score}%` : "—"}
-                    </TableCell>
-                    <TableCell>
-                      <Link
-                        href={opp.original_application_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-primary underline underline-offset-4 hover:decoration-primary"
-                      >
-                        View
-                      </Link>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Role</TableHead><TableHead>Company</TableHead><TableHead>Location</TableHead><TableHead>Work mode</TableHead><TableHead>Employment</TableHead><TableHead>Source & freshness</TableHead><TableHead className="w-20 text-right">Open</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {opportunities.map((opp) => (
+                    <TableRow key={opp.id} id={`opportunity-${opp.id}`}>
+                      <TableCell className="min-w-48 font-medium"><div>{opp.title}</div>{opp.is_duplicate && <Badge variant="secondary" className="mt-1" title={opp.duplicate_of_id ? `Duplicate of ${opp.duplicate_of_id}` : undefined}>Duplicate</Badge>}</TableCell>
+                      <TableCell>{opp.company}</TableCell><TableCell>{opp.location}</TableCell><TableCell className="capitalize">{opp.work_mode}</TableCell><TableCell className="capitalize">{opp.employment_type.replaceAll("-", " ")}</TableCell>
+                      <TableCell><div className="flex flex-col items-start gap-1"><Badge variant="outline">{opp.source_platform}</Badge><span className={`text-xs ${opp.freshness_status === "stale" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>{opp.freshness_status === "fresh" ? "Verified recently" : opp.freshness_status === "stale" ? "Needs refresh" : "Not verified"}</span></div></TableCell>
+                      <TableCell className="text-right"><Link href={opp.original_application_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">View</Link></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
+          <div className="mt-5 flex items-center justify-between border-t pt-4">
+            <button type="button" onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))} disabled={offset === 0 || fetching} className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Previous</button>
+            <span className="text-xs text-muted-foreground">Page {Math.floor(offset / PAGE_SIZE) + 1} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
+            <button type="button" onClick={() => setOffset(offset + PAGE_SIZE)} disabled={offset + PAGE_SIZE >= total || fetching} className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm disabled:opacity-40">Next<ChevronRight className="h-4 w-4" /></button>
+          </div>
         </CardContent>
       </Card>
     </div>
