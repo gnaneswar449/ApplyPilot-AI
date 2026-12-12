@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import settings  # noqa: E402
-from app.core.database import Base  # noqa: E402
+from app.core.database import Base, normalize_async_database_url  # noqa: E402
 
 # import all models so they are registered on Base.metadata
 import app.models.user  # noqa: E402,F401
@@ -32,7 +32,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set the SQLAlchemy URL from settings (overrides alembic.ini)
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", normalize_async_database_url(settings.database_url))
 
 target_metadata = Base.metadata
 

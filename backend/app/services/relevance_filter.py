@@ -64,6 +64,59 @@ def _experience_fit(requirement: Optional[str], level: Optional[str]) -> Optiona
     return None
 
 
+_ROLE_LEVEL_TOKENS = {
+    "associate", "entry", "intern", "junior", "lead", "mid", "principal",
+    "senior", "staff", "ii", "iii", "iv", "v", "1", "2", "3", "4", "5",
+}
+_GENERIC_ROLE_TOKENS = {
+    "analyst", "associate", "developer", "engineer", "manager", "specialist",
+    "software", "staff", "senior", "junior", "lead", "principal",
+}
+_MANAGEMENT_ROLE_TOKENS = {"director", "head", "manager", "vp"}
+
+
+def _role_tokens(value: Any) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9+#.]+", _clean(value))
+        if token not in _ROLE_LEVEL_TOKENS
+    }
+
+
+def _role_matches(title: str, preference: str) -> bool:
+    normalized_title, normalized_preference = _clean(title), _clean(preference)
+    if not normalized_title or not normalized_preference:
+        return False
+    if normalized_preference in normalized_title or normalized_title in normalized_preference:
+        return True
+
+    title_tokens = _role_tokens(normalized_title)
+    preference_tokens = _role_tokens(normalized_preference)
+    title_management = title_tokens & _MANAGEMENT_ROLE_TOKENS
+    preference_management = preference_tokens & _MANAGEMENT_ROLE_TOKENS
+    if title_management != preference_management:
+        return False
+    shared = title_tokens & preference_tokens
+    if len(shared) >= 2 and len(shared) / max(len(preference_tokens), 1) >= 0.6:
+        return True
+    return len(shared) == 1 and next(iter(shared)) not in _GENERIC_ROLE_TOKENS
+
+
+_PROGRAMMING_LANGUAGES = {
+    "c", "c++", "c#", "go", "java", "javascript", "kotlin", "php", "python",
+    "ruby", "rust", "scala", "swift", "typescript",
+}
+
+
+def _skill_evidence(requirement: str, candidate_skills: set[str]) -> Optional[str]:
+    normalized = _clean(requirement)
+    if normalized in candidate_skills:
+        return normalized
+    if normalized in {"programming", "programming language", "programming languages", "coding"}:
+        return next((skill for skill in sorted(candidate_skills) if skill in _PROGRAMMING_LANGUAGES), None)
+    return None
+
+
 def _education_fit(requirement: Optional[str], education: Any) -> Optional[bool]:
     if not requirement:
         return None
@@ -174,8 +227,12 @@ class RelevanceFilter:
             for skill in self.criteria.preferred_skills
             if skill.strip()
         ))
-        skill_matches = [skill for skill in required_skills if _clean(skill) in candidate_skills]
-        skill_gaps = [skill for skill in required_skills if _clean(skill) not in candidate_skills]
+        skill_evidence = {
+            skill: _skill_evidence(skill, candidate_skills)
+            for skill in required_skills
+        }
+        skill_matches = [skill for skill, evidence in skill_evidence.items() if evidence]
+        skill_gaps = [skill for skill, evidence in skill_evidence.items() if not evidence]
         if not required_skills:
             skill_matches = [skill for skill in preferred_skills if _clean(skill) in candidate_skills]
 
@@ -191,6 +248,9 @@ class RelevanceFilter:
             weighted_score += skill_score * 35
             available_weight += 35
             explanations.append(f"Skills: {len(skill_matches)} of {len(required_skills)} listed requirements found in your profile.")
+            if skill_matches:
+                evidence = [f"{skill} ({skill_evidence[skill]})" for skill in skill_matches[:5]]
+                explanations.append(f"Supported by profile skills: {', '.join(evidence)}.")
             if skill_gaps:
                 explanations.append(f"Missing listed skills: {', '.join(skill_gaps[:5])}.")
         elif required_skills:
@@ -199,7 +259,7 @@ class RelevanceFilter:
         title = _clean(opportunity.get("title"))
         role_preferences = [_clean(item) for item in self.criteria.preferred_job_titles if _clean(item)]
         if role_preferences and title:
-            role_match = any(pref in title or title in pref for pref in role_preferences)
+            role_match = any(_role_matches(title, pref) for pref in role_preferences)
             role_score = 100 if role_match else 0
             score_breakdown["role"] = role_score
             weighted_score += role_score * 20
@@ -242,6 +302,7 @@ class RelevanceFilter:
             weighted_score += location_score * 10
             available_weight += 10
             explanations.append("Location matches your preferences." if location_match else "Location differs from your preferences.")
+            review_required = review_required or not location_match
         else:
             location_match = None
 
@@ -254,6 +315,7 @@ class RelevanceFilter:
             weighted_score += mode_score * 10
             available_weight += 10
             explanations.append("Work mode matches your preference." if work_mode_match else "Work mode differs from your preference.")
+            review_required = review_required or not work_mode_match
         else:
             work_mode_match = None
 
@@ -266,6 +328,7 @@ class RelevanceFilter:
             weighted_score += type_score * 5
             available_weight += 5
             explanations.append("Employment type matches your preference." if employment_match else "Employment type differs from your preference.")
+            review_required = review_required or not employment_match
         else:
             employment_match = None
 

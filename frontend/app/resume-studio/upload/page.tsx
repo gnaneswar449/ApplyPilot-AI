@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { api } from "@/lib/api"
+import { upload } from "@vercel/blob/client"
+import { api, getApiErrorMessage } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -15,31 +16,57 @@ export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  const maxFileSizeBytes = 10 * 1024 * 1024
+  const usePrivateBlobUpload = process.env.NEXT_PUBLIC_RESUME_UPLOAD_MODE === "vercel_blob"
+  const fileIsSupported = Boolean(file && /\.(pdf|docx)$/i.test(file.name) && file.size > 0 && file.size <= maxFileSizeBytes)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] ?? null
     setFile(f)
     setError("")
-    if (f && !f.name.toLowerCase().endsWith(".pdf") && !f.name.toLowerCase().endsWith(".docx")) {
+    if (f && !/\.(pdf|docx)$/i.test(f.name)) {
       setError("Please upload a PDF or DOCX file.")
+    } else if (f && f.size > maxFileSizeBytes) {
+      setError("The selected file is larger than the 10 MB limit.")
+    } else if (f && f.size === 0) {
+      setError("The selected file is empty.")
     }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!file) return
+    if (!file || !fileIsSupported) return
     setLoading(true)
     setError("")
-    const formData = new FormData()
-    formData.append("file", file)
     try {
-      const res = await api.post("/resumes/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
+      if (usePrivateBlobUpload) {
+        const currentUser = await api.get("/auth/me")
+        const accessToken = localStorage.getItem("access_token")
+        if (!accessToken) throw new Error("Sign in before uploading a resume.")
+
+        const extension = file.name.split(".").pop()?.toLowerCase()
+        if (extension !== "pdf" && extension !== "docx") {
+          throw new Error("Please upload a PDF or DOCX file.")
+        }
+        const pathname = `resumes/${currentUser.data.id}/${crypto.randomUUID()}.${extension}`
+        const blob = await upload(pathname, file, {
+          access: "private",
+          handleUploadUrl: "/api/resumes/upload",
+          clientPayload: JSON.stringify({ accessToken }),
+        })
+        await api.post("/resumes/upload-from-blob", {
+          pathname: blob.pathname,
+          original_filename: file.name,
+        })
+      } else {
+        const formData = new FormData()
+        formData.append("file", file)
+        await api.post("/resumes/upload", formData)
+      }
       router.push("/resume-studio")
       router.refresh()
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Upload failed. Please try again.")
+      setError(getApiErrorMessage(err, "Upload failed. Please try again."))
     } finally {
       setLoading(false)
     }
@@ -51,7 +78,7 @@ export default function UploadPage() {
         <div>
           <h1 className="text-2xl font-semibold">Upload Resume</h1>
           <p className="text-muted-foreground">
-            Supported formats: PDF, DOCX. Max 10 MB.
+            Supported formats: PDF, DOCX. Maximum file size: 10 MB.
           </p>
         </div>
         <Link href="/resume-studio" className="text-sm text-muted-foreground hover:underline">
@@ -89,15 +116,16 @@ export default function UploadPage() {
                 </p>
               )}
             </div>
-            <Button type="submit" className="w-full" disabled={loading || !file}>
+            <Button type="submit" className="w-full" disabled={loading || !fileIsSupported}>
               {loading ? "Uploading and parsing…" : "Upload & Parse Resume"}
             </Button>
           </form>
         </CardContent>
         <CardFooter>
           <p className="text-xs text-muted-foreground">
-            Parsing is done locally on your file. You&apos;ll review and confirm the extracted
-            information before it&apos;s saved as your master resume.
+            Your file is uploaded to your account and parsed by ApplyPilot&apos;s API. Review the
+            extracted text and skills before using them in an application. Scanned PDFs are not
+            OCR-processed yet.
           </p>
         </CardFooter>
       </Card>

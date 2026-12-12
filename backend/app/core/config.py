@@ -1,5 +1,7 @@
 from functools import lru_cache
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -9,6 +11,7 @@ class Settings(BaseSettings):
     app_debug: bool = True
     backend_url: str = "http://localhost:8000"
     frontend_url: str = "http://localhost:3000"
+    cors_origin_regex: str = ""
 
     # Backend
     backend_host: str = "0.0.0.0"
@@ -16,6 +19,7 @@ class Settings(BaseSettings):
 
     # Security
     secret_key: str = "change-me-to-a-long-random-secret"
+    cron_secret: str = ""
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
     bcrypt_rounds: int = 12
@@ -65,6 +69,42 @@ class Settings(BaseSettings):
     enable_external_submission: bool = True
     enable_demo_mode: bool = False
     agent_cycle_interval_hours: int = 24
+
+    @model_validator(mode="after")
+    def validate_production_settings(self):
+        if self.app_env.casefold() != "production":
+            return self
+
+        if len(self.secret_key) < 32 or "change-me" in self.secret_key.casefold():
+            raise ValueError("Production requires a unique SECRET_KEY of at least 32 characters")
+        if self.app_debug:
+            raise ValueError("APP_DEBUG must be false in production")
+        if not self.frontend_url.startswith("https://"):
+            raise ValueError("Production FRONTEND_URL must use HTTPS")
+        try:
+            database_host = make_url(self.database_url).host
+        except Exception as exc:
+            raise ValueError("Production DATABASE_URL must be a valid managed database URL") from exc
+        if not database_host or database_host.casefold() in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("Production DATABASE_URL must point to a managed database")
+        if len(self.cron_secret) < 32:
+            raise ValueError("Production requires a CRON_SECRET of at least 32 characters")
+        if self.enable_email_integration:
+            providers = (
+                ("Gmail", self.google_client_id, self.google_client_secret, self.google_redirect_uri),
+                ("Microsoft", self.microsoft_client_id, self.microsoft_client_secret, self.microsoft_redirect_uri),
+            )
+            configured_providers = 0
+            for provider, client_id, client_secret, redirect_uri in providers:
+                if bool(client_id) != bool(client_secret):
+                    raise ValueError(f"{provider} OAuth requires both a client ID and client secret")
+                if client_id and client_secret:
+                    if not redirect_uri.startswith("https://"):
+                        raise ValueError(f"{provider} OAuth redirect URI must use HTTPS in production")
+                    configured_providers += 1
+            if not configured_providers:
+                raise ValueError("Enable at least one complete Gmail or Microsoft OAuth integration")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

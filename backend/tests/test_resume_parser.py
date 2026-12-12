@@ -31,13 +31,46 @@ def test_extract_skills_unknown_not_invented():
 
 
 def test_extract_sections_returns_dataclass():
-    text = "Software Engineer with Python and SQL experience."
+    text = """Taylor Candidate
+
+EXPERIENCE
+Software Engineer | Example Systems | 2022–2025
+- Built Python and FastAPI services.
+- Improved PostgreSQL query performance.
+
+EDUCATION
+Bachelor of Science in Computer Science | Example University
+
+PROJECTS
+Job Match Dashboard
+- Built a React and TypeScript interface.
+
+CERTIFICATIONS
+AWS Certified Cloud Practitioner
+
+SKILLS
+Python, SQL, FastAPI, React, TypeScript
+"""
     parsed = extract_sections(text)
     assert isinstance(parsed, ParsedResume)
     assert parsed.raw_text == text
     assert "python" in parsed.skills
     assert "sql" in parsed.skills
-    assert parsed.education == []
-    assert parsed.experience == []
-    assert parsed.projects == []
-    assert parsed.certifications == []
+    assert parsed.experience == [{
+        "text": "Software Engineer | Example Systems | 2022–2025\nBuilt Python and FastAPI services.\nImproved PostgreSQL query performance."
+    }]
+    assert parsed.education == [{"text": "Bachelor of Science in Computer Science | Example University"}]
+    assert parsed.projects == [{"text": "Job Match Dashboard\nBuilt a React and TypeScript interface."}]
+    assert parsed.certifications == ["AWS Certified Cloud Practitioner"]
+
+
+def test_extract_skills_respects_word_boundaries():
+    skills = extract_skills("JavaScript, Golang, and Google Apps Script.")
+    assert "javascript" in skills
+    assert "java" not in skills
+    assert "go" not in skills
+    assert "golang" not in skills
+
+
+def test_extract_skills_recognizes_common_plural_api_form():
+    assert "api" in extract_skills("Built APIs for internal teams.")

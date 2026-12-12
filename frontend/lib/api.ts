@@ -4,11 +4,27 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 export const api = axios.create({
   baseURL: `${API_URL}/api/v1`,
-  headers: {
-    "Content-Type": "application/json",
-  },
   withCredentials: true,
 })
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail
+    if (typeof detail === "string") return detail
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item: unknown) => {
+          if (typeof item === "string") return item
+          if (item && typeof item === "object" && "msg" in item) return String(item.msg)
+          return ""
+        })
+        .filter(Boolean)
+      if (messages.length) return messages.join("; ")
+    }
+  }
+  if (error instanceof Error && error.message) return error.message
+  return fallback
+}
 
 // Attach access token from localStorage to each request
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {

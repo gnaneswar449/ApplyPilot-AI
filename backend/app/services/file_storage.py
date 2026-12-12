@@ -9,6 +9,10 @@ def _storage_root() -> Path:
     return Path(settings.local_storage_path)
 
 
+def uses_vercel_blob_storage() -> bool:
+    return settings.storage_backend.strip().casefold() in {"vercel_blob", "vercel-blob"}
+
+
 def ensure_storage() -> Path:
     root = _storage_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -40,12 +44,48 @@ def save_upload(file_bytes: bytes, filename: str, user_id: str) -> Tuple[str, st
 
 
 def read_file(relative_path: str) -> bytes:
-    return (_storage_root() / relative_path).read_bytes()
+    root = _storage_root().resolve()
+    path = (root / relative_path).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Stored file path is outside the upload directory")
+    return path.read_bytes()
 
 
 def delete_file(relative_path: str) -> bool:
-    p = _storage_root() / relative_path
+    root = _storage_root().resolve()
+    p = (root / relative_path).resolve()
+    if not p.is_relative_to(root):
+        raise ValueError("Stored file path is outside the upload directory")
     if p.exists():
         p.unlink()
         return True
     return False
+
+
+async def read_stored_file(pathname: str) -> bytes:
+    if not uses_vercel_blob_storage():
+        return read_file(pathname)
+
+    from vercel import blob
+
+    result = await blob.get_blob(pathname, access="private")
+    return result.body
+
+
+async def head_stored_file(pathname: str):
+    if not uses_vercel_blob_storage():
+        raise RuntimeError("Blob metadata is only available with Vercel Blob storage")
+
+    from vercel import blob
+
+    return await blob.head_blob(pathname)
+
+
+async def delete_stored_file(pathname: str) -> bool:
+    if not uses_vercel_blob_storage():
+        return delete_file(pathname)
+
+    from vercel import blob
+
+    await blob.delete_blob(pathname)
+    return True

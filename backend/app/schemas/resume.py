@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any, List, Optional
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -12,24 +13,28 @@ class MasterResumeBase(BaseModel):
 
 
 class MasterResumeOut(MasterResumeBase):
-    id: str
-    user_id: str
+    id: UUID
+    user_id: UUID
     stored_path: str
     parsing_status: str
     parsed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ResumeUploadResponse(BaseModel):
-    id: str
-    user_id: str
+    id: UUID
+    user_id: UUID
     original_filename: str
     parsing_status: str
     message: str
+
+
+class ResumeBlobUpload(BaseModel):
+    pathname: str = Field(min_length=1, max_length=512)
+    original_filename: str = Field(min_length=1, max_length=255)
 
 
 class ParsedResumeData(BaseModel):
@@ -69,7 +74,7 @@ class ResumeVersionUpdate(BaseModel):
 class ResumeVersionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: UUID
     title: str
     content: dict[str, Any]
     rendered_text: Optional[str]

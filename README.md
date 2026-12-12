@@ -6,7 +6,7 @@
 
 Discover relevant opportunities, keep your career profile organized, and bring your application workflow into one workspace.
 
-[**Get started**](#-quick-start) · [**See what works today**](#-product-status) · [**Explore the roadmap**](#-roadmap) · [**Open the project plan**](./PROJECT_PLAN.md)
+[**Get started**](#-quick-start) · [**See what works today**](#-product-status) · [**Deploy on Vercel**](#-deploy-on-vercel) · [**Explore the roadmap**](#-roadmap) · [**Open the project plan**](./PROJECT_PLAN.md)
 
 <br />
 
@@ -26,6 +26,7 @@ Discover relevant opportunities, keep your career profile organized, and bring y
   <a href="#-product-status">Product status</a> ·
   <a href="#-how-it-fits-together">Architecture</a> ·
   <a href="#-quick-start">Quick start</a> ·
+  <a href="#-deploy-on-vercel">Vercel deployment</a> ·
   <a href="#-developer-workflow">Developer workflow</a> ·
   <a href="#-roadmap">Roadmap</a> ·
   <a href="#-security-and-privacy">Security</a>
@@ -33,12 +34,13 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI now includes the complete Goals 5–12 workflow: personalized discovery, resume and ATS preparation, application tracking, reviewed outreach, and scheduled agent cycles. **The development and production Docker stacks have been built and smoke-checked locally.** Live Gmail/Outlook workflows require OAuth credentials and each user’s consent; broader job-board coverage depends on a documented, permitted connector.
+ApplyPilot AI's core job-search workflow has been exercised locally with an isolated synthetic account: resume upload and parsing, profile preferences, public job discovery, relevance matching, ATS analysis, tailored resume versions, and an application packet. **The Vercel production deployment is the remaining release step** and requires a managed PostgreSQL database and private resume storage. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; broader job-board coverage depends on a documented, permitted connector.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
 | Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
 | Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
+| Production hosting | 🚧 Setup required | Vercel deployment configuration is prepared; connect managed PostgreSQL and private Blob storage before production resume uploads |
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
@@ -79,7 +81,8 @@ flowchart LR
 | API | Python 3.11+, FastAPI, Pydantic |
 | Data | PostgreSQL, SQLAlchemy async, Alembic migrations |
 | Identity | JWT access and refresh tokens, bcrypt password hashing |
-| Resume files | Local development storage, organized by user |
+| Resume files | User-scoped local files in development; private Vercel Blob in production |
+| Hosting | Vercel Next.js frontend and FastAPI function; Vercel Cron for the daily cycle |
 | Local services | Docker Compose, PostgreSQL, Redis |
 
 ## 🚀 Quick start
@@ -133,6 +136,37 @@ docker compose -f docker-compose.prod.yml up --build -d
 ```
 
 Put the production services behind a TLS-terminating reverse proxy and set `BACKEND_URL`, `FRONTEND_URL`, and OAuth callback URLs to your deployed origins. The Compose production file disables external submission and does not publish PostgreSQL or Redis ports.
+
+### ☁️ Deploy on Vercel
+
+The repository is prepared for a split Vercel deployment. Create two Vercel projects from the same GitHub repository:
+
+| Project | Root directory | Framework |
+| --- | --- | --- |
+| `applypilot-web` | `frontend` | Next.js |
+| `applypilot-api` | `backend` | FastAPI / Python |
+
+Create a **Neon PostgreSQL** database and a **private Vercel Blob** store. Connect the same private Blob store to both projects so the web app can issue authenticated direct-upload tokens and the API can read and remove each user's resume. Vercel's [FastAPI runtime](https://vercel.com/docs/frameworks/backend/fastapi) detects the app entry point; [`backend/vercel.json`](./backend/vercel.json) configures the protected daily agent cycle. The backend runs Alembic migrations on a production build only when `RUN_MIGRATIONS=true`. Resume uploads use Vercel's [authenticated direct-upload flow](https://vercel.com/docs/vercel-blob/client-upload) with a [private Blob store](https://vercel.com/docs/vercel-blob/private-storage).
+
+Set these environment variables in the Vercel project settings:
+
+| Project | Variable | Value |
+| --- | --- | --- |
+| `applypilot-web` | `NEXT_PUBLIC_API_URL` | The deployed API origin, for example `https://applypilot-api.vercel.app` (set for Preview and Production) |
+| `applypilot-web` | `NEXT_PUBLIC_RESUME_UPLOAD_MODE` | `vercel_blob` (set for Preview and Production) |
+| `applypilot-api` | `APP_ENV` | `production` |
+| `applypilot-api` | `APP_DEBUG` | `false` |
+| `applypilot-api` | `DATABASE_URL` | Neon PostgreSQL connection URL |
+| `applypilot-api` | `SECRET_KEY` | Unique random secret of at least 32 characters |
+| `applypilot-api` | `CRON_SECRET` | Unique random secret of at least 32 characters |
+| `applypilot-api` | `FRONTEND_URL` | The deployed web app's HTTPS origin |
+| `applypilot-api` | `CORS_ORIGIN_REGEX` | Optional regex restricted to the web project's preview hostnames |
+| `applypilot-api` | `STORAGE_BACKEND` | `vercel_blob` |
+| `applypilot-api` | `MAX_UPLOAD_SIZE_MB` | `10` |
+| `applypilot-api` | `RUN_MIGRATIONS` | `true` for production builds |
+| `applypilot-api` | `ENABLE_EMAIL_INTEGRATION` | `false` until Gmail and Microsoft OAuth are configured |
+
+Keep database URLs and signing secrets private; never add them to Git. Configure `FRONTEND_URL` and CORS for the exact deployed web origin. Add a narrowly scoped preview-origin regex only if preview deployments need API access. To enable mailbox discovery, add the matching provider's client ID, secret, and production HTTPS callback URL (for example, `GOOGLE_REDIRECT_URI=https://applypilot-api.vercel.app/api/v1/integrations/email/gmail/callback`), then set `ENABLE_EMAIL_INTEGRATION=true`. Gmail and Microsoft can be configured independently; an optional `EMAIL_TOKEN_ENCRYPTION_KEY` overrides the key derived from `SECRET_KEY`. After setting the variables, deploy the API first, then set its origin on the web project and deploy the frontend. Vercel registers the [daily cron job](https://vercel.com/docs/cron-jobs) from the backend project's configuration. Verify `/health`, account creation, and a synthetic PDF or DOCX upload before inviting users. A Vercel deployment does not include a database or Blob store until those resources are attached.
 
 ### Option B — Run services locally
 
@@ -267,7 +301,7 @@ Mailbox discovery starts with read access. Sending permission is a separate opt-
 | 9 | Additional opportunity sources | ✅ Implemented |
 | 10 | Notifications and application tracker | ✅ Implemented; schedule daily task for digests |
 | 11 | Career intelligence | ✅ Implemented; deterministic analysis from saved evidence |
-| 12 | Agent workflow, final quality, and deployment | ✅ Complete |
+| 12 | Agent workflow, final quality, and deployment | 🟡 Core workflow checked locally; Vercel resources and cloud smoke test pending |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 
@@ -275,7 +309,8 @@ See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria
 
 - Secrets belong in local environment files. **Never commit `.env` or production credentials.**
 - API routes that expose personal data require authentication and scope data to the signed-in user.
-- Resume uploads are validated by file type and size, then stored in the local development storage directory.
+- Resume uploads are validated by file type and size. Local development uses user-scoped local storage; production uses private, user-scoped Vercel Blob storage.
+- Production requires unique `SECRET_KEY` and `CRON_SECRET` values, HTTPS origins, and a managed database. Keep provider credentials in Vercel's environment settings.
 - Keep `SECRET_KEY` and database credentials unique and strong outside local development.
 - External job listings remain attributed to their source and link to the original listing.
 

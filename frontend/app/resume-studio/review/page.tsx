@@ -27,9 +27,17 @@ type Version = {
   match_score: number | null
   created_at: string
 }
+type ParsedResume = {
+  raw_text: string
+  skills: string[]
+  education: { text: string }[]
+  experience: { text: string }[]
+  projects: { text: string }[]
+  certifications: string[]
+}
 
 export default function ResumeReviewPage() {
-  const [rawText, setRawText] = useState("")
+  const [parsedResume, setParsedResume] = useState<ParsedResume | null>(null)
   const [role, setRole] = useState("")
   const [company, setCompany] = useState("")
   const [jobDescription, setJobDescription] = useState("")
@@ -43,23 +51,6 @@ export default function ResumeReviewPage() {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
 
-  async function load() {
-    try {
-      const [parsed, history] = await Promise.all([
-        api.get<{ raw_text: string }>("/resumes/me/parsed"),
-        api.get<Version[]>("/resumes/versions"),
-      ])
-      setError("")
-      setRawText(parsed.data.raw_text)
-      setVersions(history.data)
-      if (history.data.length) chooseVersion(history.data[0])
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Upload and parse a master resume before opening the studio.")
-    } finally {
-      setLoading(false)
-    }
-  }
-
   function chooseVersion(version: Version) {
     setSelected(version)
     setDraft(version.rendered_text || "")
@@ -69,9 +60,9 @@ export default function ResumeReviewPage() {
 
   useEffect(() => {
     let active = true
-    Promise.all([api.get<{ raw_text: string }>("/resumes/me/parsed"), api.get<Version[]>("/resumes/versions")]).then(([parsed, history]) => {
+    Promise.all([api.get<ParsedResume>("/resumes/me/parsed"), api.get<Version[]>("/resumes/versions")]).then(([parsed, history]) => {
       if (!active) return
-      setError(""); setRawText(parsed.data.raw_text); setVersions(history.data)
+      setError(""); setParsedResume(parsed.data); setVersions(history.data)
       if (history.data.length) chooseVersion(history.data[0])
     }).catch(err => {
       if (active) setError(err.response?.data?.detail || "Upload and parse a master resume before opening the studio.")
@@ -153,10 +144,34 @@ export default function ResumeReviewPage() {
         </div>
 
         <aside className="space-y-6">
+          <Card>
+            <CardHeader><CardTitle>Resume highlights</CardTitle><CardDescription>Extracted from your source resume. Check each item before using it.</CardDescription></CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Recognized skills</p>
+                <div className="flex flex-wrap gap-1">{parsedResume?.skills.length ? parsedResume.skills.map(skill => <Badge key={skill} variant="secondary">{skill}</Badge>) : <span className="text-sm text-muted-foreground">No listed skills recognized.</span>}</div>
+              </div>
+              {[
+                { title: "Experience", entries: parsedResume?.experience ?? [] },
+                { title: "Education", entries: parsedResume?.education ?? [] },
+                { title: "Projects", entries: parsedResume?.projects ?? [] },
+              ].map(section => <details key={section.title} className="rounded-md border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">{section.title} <span className="text-muted-foreground">({section.entries.length})</span></summary>
+                <div className="mt-3 space-y-2">{section.entries.length ? section.entries.map((entry, index) => <p key={`${section.title}-${index}`} className="whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{entry.text}</p>) : <p className="text-xs text-muted-foreground">No section recognized.</p>}</div>
+              </details>)}
+              <details className="rounded-md border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">Certifications <span className="text-muted-foreground">({parsedResume?.certifications.length ?? 0})</span></summary>
+                <ul className="mt-3 list-inside list-disc space-y-1 text-xs text-muted-foreground">{parsedResume?.certifications.length ? parsedResume.certifications.map((item, index) => <li key={`${item}-${index}`}>{item}</li>) : <li>No section recognized.</li>}</ul>
+              </details>
+              <details className="rounded-md border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">Extracted text</summary>
+                <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground">{parsedResume?.raw_text}</pre>
+              </details>
+            </CardContent>
+          </Card>
           <Card><CardHeader><CardTitle>Version history</CardTitle><CardDescription>{versions.length} saved {versions.length === 1 ? "version" : "versions"}</CardDescription></CardHeader><CardContent className="space-y-2">{versions.length ? versions.map(version => <button key={version.id} onClick={() => chooseVersion(version)} className={`w-full rounded-lg border p-3 text-left transition hover:bg-muted ${selected?.id === version.id ? "border-primary bg-muted" : ""}`}><span className="block truncate text-sm font-medium">{version.title}</span><span className="mt-1 block text-xs text-muted-foreground">{new Date(version.created_at).toLocaleString()}</span></button>) : <p className="text-sm text-muted-foreground">Your tailored versions will appear here.</p>}</CardContent></Card>
           <Card><CardHeader><CardTitle>ATS guidance</CardTitle><CardDescription>{analysis ? `Review score · ${analysis.score}/100` : "Run an analysis to see suggestions."}</CardDescription></CardHeader><CardContent className="space-y-4">{analysis && <><div className="space-y-2">{analysis.checks.map(check => <div key={check.id} className="flex items-start justify-between gap-3 text-sm"><span>{check.label}{check.detail ? <span className="ml-1 text-xs text-muted-foreground">({check.detail})</span> : null}</span><Badge variant={check.passed ? "default" : "secondary"}>{check.passed ? "Pass" : "Review"}</Badge></div>)}</div><div><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Matched skills</p><div className="flex flex-wrap gap-1">{analysis.matched_keywords.length ? analysis.matched_keywords.map(skill => <Badge key={skill} variant="secondary">{skill}</Badge>) : <span className="text-xs text-muted-foreground">No listed matches</span>}</div></div><div><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">JD skills to review</p><div className="flex flex-wrap gap-1">{analysis.missing_keywords.length ? analysis.missing_keywords.map(skill => <Badge key={skill} variant="outline">{skill}</Badge>) : <span className="text-xs text-muted-foreground">None detected</span>}</div></div><p className="text-xs text-muted-foreground">{analysis.summary}</p></>}</CardContent></Card>
           <p className="px-1 text-xs text-muted-foreground">ATS scoring is a transparent checklist, not a hiring prediction. Verify every claim before applying.</p>
-          <p className="sr-only">Master resume contains {rawText.length} characters.</p>
         </aside>
       </div>
     </main>

@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db_session, CurrentUser
@@ -51,10 +52,18 @@ async def delete_user_me(
 
 
 @router.get("/profile", response_model=CareerProfileOut)
-async def read_career_profile(current_user: CurrentUser):
-    if not current_user.profile:
+async def read_career_profile(
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    result = await db.execute(select(CareerProfile).where(
+        CareerProfile.user_id == current_user.id,
+        CareerProfile.deleted_at.is_(None),
+    ))
+    profile = result.scalar_one_or_none()
+    if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Career profile not found")
-    return current_user.profile
+    return profile
 
 
 @router.put("/profile", response_model=CareerProfileOut)
@@ -63,13 +72,17 @@ async def upsert_career_profile(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
-    if not current_user.profile:
+    result = await db.execute(select(CareerProfile).where(
+        CareerProfile.user_id == current_user.id,
+        CareerProfile.deleted_at.is_(None),
+    ))
+    profile = result.scalar_one_or_none()
+    if not profile:
         profile = CareerProfile(user_id=current_user.id, **profile_in.model_dump(exclude_unset=True))
         db.add(profile)
     else:
         for field, value in profile_in.model_dump(exclude_unset=True).items():
-            setattr(current_user.profile, field, value)
-        profile = current_user.profile
+            setattr(profile, field, value)
     await db.commit()
     await db.refresh(profile)
     return profile
@@ -79,10 +92,18 @@ async def upsert_career_profile(
 
 
 @router.get("/preferences", response_model=CareerPreferenceOut)
-async def read_career_preferences(current_user: CurrentUser):
-    if not current_user.preferences:
+async def read_career_preferences(
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    result = await db.execute(select(CareerPreference).where(
+        CareerPreference.user_id == current_user.id,
+        CareerPreference.deleted_at.is_(None),
+    ))
+    prefs = result.scalar_one_or_none()
+    if not prefs:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Career preferences not found")
-    return current_user.preferences
+    return prefs
 
 
 @router.put("/preferences", response_model=CareerPreferenceOut)
@@ -91,13 +112,17 @@ async def upsert_career_preferences(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
-    if not current_user.preferences:
+    result = await db.execute(select(CareerPreference).where(
+        CareerPreference.user_id == current_user.id,
+        CareerPreference.deleted_at.is_(None),
+    ))
+    prefs = result.scalar_one_or_none()
+    if not prefs:
         prefs = CareerPreference(user_id=current_user.id, **prefs_in.model_dump(exclude_unset=True))
         db.add(prefs)
     else:
         for field, value in prefs_in.model_dump(exclude_unset=True).items():
-            setattr(current_user.preferences, field, value)
-        prefs = current_user.preferences
+            setattr(prefs, field, value)
     await db.commit()
     await db.refresh(prefs)
     return prefs

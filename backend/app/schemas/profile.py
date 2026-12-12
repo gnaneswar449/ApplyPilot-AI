@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict
 
 
 class CareerProfileBase(BaseModel):
@@ -37,14 +38,12 @@ class CareerProfileUpdate(CareerProfileBase):
 
 
 class CareerProfileOut(CareerProfileBase):
-    id: str
-    user_id: str
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
-
 
 class CareerPreferenceBase(BaseModel):
     preferred_job_titles: Optional[List[str]] = None
@@ -73,10 +72,9 @@ class CareerPreferenceUpdate(CareerPreferenceBase):
 
 
 class CareerPreferenceOut(CareerPreferenceBase):
-    id: str
-    user_id: str
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True

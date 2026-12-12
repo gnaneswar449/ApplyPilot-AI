@@ -31,7 +31,7 @@ def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=False,  # Set True in production with HTTPS
+        secure=settings.app_env.casefold() == "production",
         samesite="lax",
         path="/api/v1/auth/refresh",
         max_age=settings.refresh_token_expire_days * 24 * 60 * 60,

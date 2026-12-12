@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import re
 from typing import List
 
 import docx
@@ -84,9 +85,11 @@ def extract_text(filename: str, file_bytes: bytes) -> str:
 
 def extract_skills(text: str) -> List[str]:
     found: List[str] = []
-    lower = text.lower()
     for skill in COMMON_SKILLS:
-        if skill.lower() in lower:
+        pattern = re.escape(skill).replace(r"\ ", r"\s+")
+        if skill == "api":
+            pattern += r"s?"
+        if re.search(rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])", text, re.IGNORECASE):
             found.append(skill)
     # Preserve a sensible order, de-duplicate
     seen = set()
@@ -99,13 +102,82 @@ def extract_skills(text: str) -> List[str]:
     return ordered
 
 
+_SECTION_ALIASES = {
+    "education": {
+        "education", "academic background", "academic history", "education and coursework",
+        "education and credentials",
+    },
+    "experience": {
+        "experience", "work experience", "professional experience", "employment",
+        "employment history", "work history", "professional background",
+    },
+    "projects": {
+        "projects", "selected projects", "personal projects", "academic projects", "project experience",
+    },
+    "certifications": {
+        "certification", "certifications", "certificates", "licenses", "licenses and certifications",
+        "certifications and licenses",
+    },
+    "skills": {
+        "skills", "technical skills", "core competencies", "competencies", "technologies", "technology",
+    },
+}
+_HEADING_TO_SECTION = {
+    re.sub(r"[^a-z0-9]+", " ", heading.casefold()).strip(): section
+    for section, headings in _SECTION_ALIASES.items()
+    for heading in headings
+}
+_BULLET_PREFIX = re.compile(r"^\s*(?:[-*•▪◦‣]|\d+[.)])\s*")
+
+
+def _section_entries(lines: list[str]) -> list[dict[str, str]]:
+    """Keep resume entries as source text; never infer employers or credentials."""
+    entries: list[dict[str, str]] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            entries.append({"text": "\n".join(current).strip()})
+            current.clear()
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            flush()
+        elif _BULLET_PREFIX.match(line):
+            if not current:
+                current.append(_BULLET_PREFIX.sub("", line))
+            else:
+                current.append(_BULLET_PREFIX.sub("", line))
+        else:
+            flush()
+            current.append(line)
+    flush()
+    return entries
+
+
 def extract_sections(text: str) -> ParsedResume:
-    skills = extract_skills(text)
+    sections: dict[str, list[str]] = {name: [] for name in _SECTION_ALIASES}
+    current_section: str | None = None
+
+    for line in text.splitlines():
+        normalized_heading = re.sub(r"[^a-z0-9]+", " ", line.casefold()).strip()
+        detected_section = _HEADING_TO_SECTION.get(normalized_heading)
+        if detected_section:
+            current_section = detected_section
+        elif current_section:
+            sections[current_section].append(line)
+
+    certifications = [
+        _BULLET_PREFIX.sub("", line.strip())
+        for line in sections["certifications"]
+        if line.strip()
+    ]
     return ParsedResume(
         raw_text=text,
-        skills=skills,
-        education=[],
-        experience=[],
-        projects=[],
-        certifications=[],
+        skills=extract_skills(text),
+        education=_section_entries(sections["education"]),
+        experience=_section_entries(sections["experience"]),
+        projects=_section_entries(sections["projects"]),
+        certifications=certifications,
     )

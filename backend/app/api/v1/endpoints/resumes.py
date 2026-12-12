@@ -1,5 +1,10 @@
+from datetime import datetime, timezone
+from io import BytesIO
+import logging
+from pathlib import PurePosixPath
 from typing import Annotated
 from uuid import UUID
+from zipfile import ZipFile
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from fastapi.responses import Response
@@ -8,7 +13,13 @@ from sqlalchemy import select
 
 from app.api.deps import get_db_session, CurrentUser
 from app.models.resume import MasterResume, ResumeVersion
-from app.services.file_storage import save_upload, delete_file
+from app.services.file_storage import (
+    delete_stored_file,
+    head_stored_file,
+    read_stored_file,
+    save_upload,
+    uses_vercel_blob_storage,
+)
 from app.services.resume_parser import extract_text, extract_sections, ParsedResume
 from app.schemas.resume import (
     MasterResumeOut,
@@ -19,6 +30,7 @@ from app.schemas.resume import (
     ResumeTailorRequest,
     ResumeVersionOut,
     ResumeVersionUpdate,
+    ResumeBlobUpload,
 )
 from app.core.config import settings
 from app.services.resume_studio import analyze_resume, build_tailored_resume
@@ -26,6 +38,11 @@ from app.services.resume_studio import analyze_resume, build_tailored_resume
 router = APIRouter()
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+MIME_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+logger = logging.getLogger(__name__)
 
 
 def _validate_file(filename: str, content_type: str, size_bytes: int) -> None:
@@ -37,11 +54,53 @@ def _validate_file(filename: str, content_type: str, size_bytes: int) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported file type '{ext or 'unknown'}'. Allowed: PDF, DOCX.",
         )
+    if size_bytes == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The selected file is empty.")
     if size_bytes > settings.max_upload_size_mb * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File too large. Max {settings.max_upload_size_mb}MB.",
         )
+
+
+def _parse_resume(filename: str, contents: bytes) -> ParsedResume:
+    extension = "." + filename.rsplit(".", 1)[-1].lower()
+    if extension == ".pdf" and b"%PDF-" not in contents[:1024]:
+        raise ValueError("The file does not contain a valid PDF header.")
+    if extension == ".docx":
+        with ZipFile(BytesIO(contents)) as archive:
+            if "[Content_Types].xml" not in archive.namelist() or "word/document.xml" not in archive.namelist():
+                raise ValueError("The file does not contain a valid DOCX document.")
+    raw_text = extract_text(filename, contents)
+    if not raw_text.strip():
+        raise ValueError("No readable text was found. Scanned PDFs are not supported yet.")
+    return extract_sections(raw_text)
+
+
+async def _delete_blob_after_failed_upload(pathname: str) -> None:
+    try:
+        await delete_stored_file(pathname)
+    except Exception:  # noqa: BLE001 - don't hide the original validation/storage error
+        logger.exception("Could not clean up rejected resume blob")
+
+
+def _validate_blob_upload(pathname: str, filename: str, user_id: UUID) -> str:
+    prefix = f"resumes/{user_id}/"
+    relative_name = pathname.removeprefix(prefix)
+    if (
+        not pathname.startswith(prefix)
+        or not relative_name
+        or "\\" in relative_name
+        or PurePosixPath(relative_name).name != relative_name
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The uploaded file is not owned by this account")
+
+    if "/" in filename or "\\" in filename or filename in {".", ".."}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid resume filename")
+    extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in ALLOWED_EXTENSIONS or not relative_name.lower().endswith(extension):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The resume filename and stored file type do not match")
+    return extension
 
 
 @router.post("/upload", response_model=ResumeUploadResponse, status_code=status.HTTP_201_CREATED)
@@ -50,74 +109,151 @@ async def upload_resume(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
-    contents = await file.read()
+    max_size_bytes = settings.max_upload_size_mb * 1024 * 1024
+    contents = await file.read(max_size_bytes + 1)
     _validate_file(file.filename or "resume", file.content_type or "", len(contents))
 
-    # Replace any existing master resume for this user
-    result = await db.execute(select(MasterResume).where(MasterResume.user_id == current_user.id))
-    existing = result.scalar_one_or_none()
-    if existing:
-        delete_file(existing.stored_path)
-        await db.delete(existing)
-        await db.commit()
-
-    stored_path, content_type, size_bytes = save_upload(contents, file.filename or "resume", str(current_user.id))
-
-    # Parse synchronously for immediate feedback
+    filename = file.filename or "resume"
     try:
-        raw_text = extract_text(file.filename or "resume", contents)
-        parsed: ParsedResume = extract_sections(raw_text)
+        parsed = _parse_resume(filename, contents)
+    except Exception as exc:  # noqa: BLE001 - parser errors are user-correctable upload failures
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    # Keep the current resume until the replacement has parsed and the new
+    # database row commits. Filesystem and database changes cannot share a
+    # transaction, so clean up the new file if the database step fails.
+    stored_path, content_type, size_bytes = save_upload(contents, filename, str(current_user.id))
+    existing = None
+    try:
+        result = await db.execute(select(MasterResume).where(MasterResume.user_id == current_user.id))
+        existing = result.scalar_one_or_none()
         master = MasterResume(
             user_id=current_user.id,
-            original_filename=file.filename or "resume",
+            original_filename=filename,
             stored_path=stored_path,
             content_type=content_type,
             file_size_bytes=size_bytes,
             extracted_text=parsed.raw_text,
             parsing_status="completed",
+            parsed_at=datetime.now(timezone.utc).date(),
         )
+        if existing:
+            await db.delete(existing)
+            await db.flush()
         db.add(master)
         await db.commit()
-        await db.refresh(master)
-        return ResumeUploadResponse(
-            id=str(master.id),
-            user_id=str(master.user_id),
-            original_filename=master.original_filename,
-            parsing_status=master.parsing_status,
-            message="Resume uploaded and parsed successfully.",
-        )
-    except Exception as exc:  # noqa: BLE001
-        # Store the file even if parsing fails so the user can retry/review
-        master = MasterResume(
-            user_id=current_user.id,
-            original_filename=file.filename or "resume",
-            stored_path=stored_path,
-            content_type=content_type,
-            file_size_bytes=size_bytes,
-            extracted_text=None,
-            parsing_status="failed",
-        )
+    except Exception:
+        await db.rollback()
+        await delete_stored_file(stored_path)
+        raise
+
+    if existing:
+        try:
+            await delete_stored_file(existing.stored_path)
+        except Exception:  # noqa: BLE001 - the replacement is already committed
+            logger.exception("Could not remove the replaced resume file")
+    await db.refresh(master)
+    return ResumeUploadResponse(
+        id=str(master.id),
+        user_id=str(master.user_id),
+        original_filename=master.original_filename,
+        parsing_status=master.parsing_status,
+        message="Resume uploaded and parsed successfully.",
+    )
+
+
+@router.post("/upload-from-blob", response_model=ResumeUploadResponse, status_code=status.HTTP_201_CREATED)
+async def upload_resume_from_blob(
+    request: ResumeBlobUpload,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    if not uses_vercel_blob_storage():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Private Blob uploads are not enabled")
+
+    pathname = request.pathname
+    filename = request.original_filename
+    extension = _validate_blob_upload(pathname, filename, current_user.id)
+
+    try:
+        metadata = await head_stored_file(pathname)
+    except Exception as exc:  # noqa: BLE001 - Blob SDK errors are deliberately not exposed
+        logger.warning("Unable to read private resume metadata: %s", type(exc).__name__)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded resume not found") from exc
+
+    try:
+        _validate_file(filename, metadata.content_type or MIME_TYPES[extension], metadata.size)
+    except HTTPException:
+        await _delete_blob_after_failed_upload(pathname)
+        raise
+    try:
+        contents = await read_stored_file(pathname)
+        if len(contents) != metadata.size:
+            raise ValueError("The uploaded file could not be read completely.")
+        parsed = _parse_resume(filename, contents)
+    except HTTPException:
+        await _delete_blob_after_failed_upload(pathname)
+        raise
+    except Exception as exc:  # noqa: BLE001 - parser errors are user-correctable upload failures
+        await _delete_blob_after_failed_upload(pathname)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    existing_result = await db.execute(select(MasterResume).where(MasterResume.user_id == current_user.id))
+    existing = existing_result.scalar_one_or_none()
+    master = MasterResume(
+        user_id=current_user.id,
+        original_filename=filename,
+        stored_path=pathname,
+        content_type=MIME_TYPES[extension],
+        file_size_bytes=len(contents),
+        extracted_text=parsed.raw_text,
+        parsing_status="completed",
+        parsed_at=datetime.now(timezone.utc).date(),
+    )
+    try:
+        if existing:
+            await db.delete(existing)
+            await db.flush()
         db.add(master)
         await db.commit()
-        await db.refresh(master)
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"File stored but parsing failed: {str(exc)}",
-        )
+    except Exception:
+        await db.rollback()
+        await _delete_blob_after_failed_upload(pathname)
+        raise
+
+    if existing:
+        try:
+            await delete_stored_file(existing.stored_path)
+        except Exception:  # noqa: BLE001 - the replacement is already committed
+            logger.exception("Could not remove the replaced resume blob")
+    await db.refresh(master)
+    return ResumeUploadResponse(
+        id=master.id,
+        user_id=master.user_id,
+        original_filename=master.original_filename,
+        parsing_status=master.parsing_status,
+        message="Resume uploaded and parsed successfully.",
+    )
 
 
 @router.get("/me", response_model=MasterResumeOut)
-async def get_my_resume(current_user: CurrentUser):
-    if not current_user.master_resume:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No master resume found")
-    return current_user.master_resume
+async def get_my_resume(
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await _get_master_resume(db, current_user.id)
 
 
 @router.get("/me/parsed", response_model=ParsedResumeData)
-async def get_parsed_resume(current_user: CurrentUser):
-    if not current_user.master_resume or not current_user.master_resume.extracted_text:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No parsed resume data available")
-    parsed = extract_sections(current_user.master_resume.extracted_text)
+async def get_parsed_resume(
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    master = await _get_master_resume(db, current_user.id)
+    parsed = extract_sections(master.extracted_text or "")
     return ParsedResumeData(
         raw_text=parsed.raw_text,
         skills=parsed.skills,
@@ -134,13 +270,12 @@ async def update_my_resume(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
-    if not current_user.master_resume:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No master resume found")
+    master = await _get_master_resume(db, current_user.id)
     for field, value in resume_in.model_dump(exclude_unset=True).items():
-        setattr(current_user.master_resume, field, value)
+        setattr(master, field, value)
     await db.commit()
-    await db.refresh(current_user.master_resume)
-    return current_user.master_resume
+    await db.refresh(master)
+    return master
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
@@ -148,10 +283,9 @@ async def delete_my_resume(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
-    if not current_user.master_resume:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No master resume found")
-    delete_file(current_user.master_resume.stored_path)
-    await db.delete(current_user.master_resume)
+    master = await _get_master_resume(db, current_user.id)
+    await delete_stored_file(master.stored_path)
+    await db.delete(master)
     await db.commit()
     return None
 

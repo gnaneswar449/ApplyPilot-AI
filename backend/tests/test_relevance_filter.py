@@ -77,3 +77,55 @@ def test_experience_and_education_mismatches_require_review():
     assert result.experience_match is False
     assert result.education_match is False
     assert result.eligibility_status == "needs_review"
+
+
+def test_broad_programming_requirement_matches_a_listed_language_with_evidence():
+    result = RelevanceFilter().filter_opportunity(
+        {"id": "job-5", "title": "Software Engineer", "required_skills": ["programming"]},
+        {"skills": ["Python", "FastAPI"]},
+    )
+
+    assert result.skill_matches == ["programming"]
+    assert result.skill_gaps == []
+    assert "programming (python)" in result.explanation
+
+
+def test_related_role_titles_match_without_matching_generic_engineer_alone():
+    matcher = RelevanceFilter(FilterCriteria(preferred_job_titles=["Backend Software Engineer"]))
+
+    related = matcher.filter_opportunity(
+        {"id": "job-6", "title": "Staff, Software Engineer (L4)"},
+        {},
+    )
+    unrelated = matcher.filter_opportunity(
+        {"id": "job-7", "title": "Senior Product Engineer"},
+        {},
+    )
+    management = matcher.filter_opportunity(
+        {"id": "job-9", "title": "Engineering Manager – Backend"},
+        {},
+    )
+
+    assert related.score_breakdown["role"] == 100
+    assert "Role matches a target title." in related.explanation
+    assert unrelated.score_breakdown["role"] == 0
+    assert management.score_breakdown["role"] == 0
+
+
+def test_location_mismatch_requires_review_even_for_a_remote_listing():
+    result = RelevanceFilter(FilterCriteria(
+        preferred_locations=["Remote"],
+        remote_preference="remote",
+    )).filter_opportunity(
+        {
+            "id": "job-8",
+            "title": "Backend Engineer",
+            "location": "Canada Only",
+            "work_mode": "remote",
+        },
+        {"skills": ["Python"]},
+    )
+
+    assert result.location_match is False
+    assert result.work_mode_match is True
+    assert result.eligibility_status == "needs_review"
