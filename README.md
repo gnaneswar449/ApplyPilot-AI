@@ -34,13 +34,13 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI's core job-search workflow has been exercised locally with an isolated synthetic account: resume upload and parsing, profile preferences, public job discovery, relevance matching, ATS analysis, tailored resume versions, and an application packet. The production web app and API are deployed on Vercel, with Neon PostgreSQL and a private Vercel Blob store provisioned. The production private resume upload and parse flow is under end-to-end verification. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; broader job-board coverage depends on a documented, permitted connector.
+ApplyPilot AI's core job-search workflow has been exercised locally with an isolated synthetic account: resume upload and parsing, profile preferences, public job discovery, relevance matching, ATS analysis, tailored resume versions, and an application packet. The production web app and API are deployed on Vercel with Neon PostgreSQL and private Vercel Blob storage. A 5.28 MB synthetic DOCX has passed production upload, parsing, profile save, ATS analysis, tailoring, and private deletion. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; broader job-board coverage depends on a documented, permitted connector.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
 | Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
 | Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
-| Production hosting | 🟡 Deployed | Vercel web and API projects are live with Neon and private Blob provisioned; synthetic resume upload verification is in progress |
+| Production hosting | ✅ Live | Vercel web and API projects use Neon and private Blob; synthetic resume upload, parsing, tailoring, and deletion passed in production |
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
