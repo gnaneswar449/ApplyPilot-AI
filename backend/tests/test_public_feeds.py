@@ -66,6 +66,20 @@ def test_we_work_remotely_rss_normalizes_company_and_remote_metadata():
     assert job.original_application_url.startswith("https://weworkremotely.com/")
 
 
+def test_we_work_remotely_limits_extremely_long_remote_region_lists():
+    region = ", ".join(f"Region {index}" for index in range(100))
+    item = ElementTree.fromstring(f"""<item>
+      <title>Example Company: Backend Engineer</title><region>{region}</region>
+      <link>https://weworkremotely.com/remote-jobs/example-backend-engineer</link>
+    </item>""")
+
+    job = normalize_wwr_item(item)
+
+    assert job is not None
+    assert job.location == "Multiple locations"
+    assert len(job.location) <= 255
+
+
 def test_feed_connectors_register_and_validate_filters():
     assert ConnectorFactory.get("jobicy") is JobicyConnector
     assert ConnectorFactory.get("we_work_remotely") is WeWorkRemotelyConnector

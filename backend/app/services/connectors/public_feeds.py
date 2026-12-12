@@ -140,6 +140,11 @@ def normalize_wwr_item(item: ElementTree.Element) -> FetchedOpportunity | None:
     region = fields.get("region", "").strip()
     locality = ", ".join(value for value in (fields.get("state", "").strip(), fields.get("country", "").strip()) if value)
     location = ", ".join(value for value in (region, locality) if value) or "Remote"
+    if len(location) > 255:
+        # WWR sometimes lists every eligible country in a single RSS field.
+        # The listing itself is explicitly remote, so keep the display concise
+        # instead of overflowing the database's bounded location column.
+        location = "Multiple locations"
     posted = _feed_date(fields.get("pubDate"))
     deadline = _feed_date(fields.get("expires_at"))
     return FetchedOpportunity(
