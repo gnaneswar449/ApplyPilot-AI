@@ -77,15 +77,32 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Dashboard</h1>
-          <p className="text-muted-foreground">Your career automation workspace</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-600">Workspace overview</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Your career workspace</h1>
+          <p className="mt-1 text-sm text-muted-foreground">A clear view of the roles, applications, and next steps on your radar.</p>
         </div>
-        <Link href="/inbox" className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 text-sm font-medium">
-          View All Opportunities
+        <Link href="/inbox" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
+          <Activity className="h-4 w-4" /> Browse opportunities
         </Link>
       </div>
+
+      {opportunities.length === 0 && (
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-6 text-white shadow-sm sm:p-8">
+          <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full border border-blue-300/10" />
+          <div className="pointer-events-none absolute -right-2 -top-16 h-48 w-48 rounded-full border border-blue-300/10" />
+          <div className="relative max-w-3xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-200">A good place to begin</p>
+            <h2 className="mt-3 text-xl font-semibold tracking-tight sm:text-2xl">Give ApplyPilot a clearer picture of your next move.</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Add your skills and role preferences, then connect job-alert sources. Relevant opportunities will appear here for you to review.</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href="/profile" className="inline-flex h-9 items-center rounded-lg bg-white px-3.5 text-xs font-semibold text-slate-900 transition-colors hover:bg-blue-50">Complete career profile</Link>
+              <Link href="/integrations" className="inline-flex h-9 items-center rounded-lg border border-white/20 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/10">Connect sources</Link>
+            </div>
+          </div>
+        </section>
+      )}
 
       {error && (
         <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive border border-destructive/20">
@@ -93,79 +110,79 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <Card className="p-5">
-          <CardHeader className="flex flex-row items-center justify-between py-0">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <Card className="overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-5 pb-3 pt-5">
             <div>
-              <CardTitle className="text-sm font-medium">Opportunities Discovered</CardTitle>
-              <CardDescription className="text-xs">Real-time count</CardDescription>
+              <CardTitle className="text-xs font-semibold text-muted-foreground">Opportunities discovered</CardTitle>
+              <CardDescription className="mt-1 text-xs">Across your selected sources</CardDescription>
             </div>
-            <Activity className="h-4 w-4 text-primary" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"><Activity className="h-4 w-4" /></span>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{opportunityTotal}</div>
+          <CardContent className="px-5 pb-5 pt-0">
+            <div className="text-3xl font-semibold tracking-tight">{opportunityTotal}</div>
           </CardContent>
         </Card>
-        <Card className="p-5">
-          <CardHeader className="flex flex-row items-center justify-between py-0">
+        <Card className="overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-5 pb-3 pt-5">
             <div>
-              <CardTitle className="text-sm font-medium">High Match</CardTitle>
-              <CardDescription className="text-xs">≥ 80% match</CardDescription>
+              <CardTitle className="text-xs font-semibold text-muted-foreground">High match</CardTitle>
+              <CardDescription className="mt-1 text-xs">80%+ in latest matches</CardDescription>
             </div>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"><TrendingUp className="h-4 w-4" /></span>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="px-5 pb-5 pt-0">
+            <div className="text-3xl font-semibold tracking-tight">
               {opportunities.filter((o) => (o.match_score || 0) >= 80).length}
             </div>
           </CardContent>
         </Card>
-        <Card className="p-5">
-          <CardHeader className="flex flex-row items-center justify-between py-0">
+        <Card className="overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-5 pb-3 pt-5">
             <div>
-              <CardTitle className="text-sm font-medium">Applications Active</CardTitle>
-              <CardDescription className="text-xs">Tracked applications</CardDescription>
+              <CardTitle className="text-xs font-semibold text-muted-foreground">Active applications</CardTitle>
+              <CardDescription className="mt-1 text-xs">Submitted or interviewing</CardDescription>
             </div>
-            <Briefcase className="h-4 w-4 text-blue-600" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"><Briefcase className="h-4 w-4" /></span>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{applications.filter((application) => ["submitted", "interview"].includes(application.status)).length}</div>
+          <CardContent className="px-5 pb-5 pt-0">
+            <div className="text-3xl font-semibold tracking-tight">{applications.filter((application) => ["submitted", "interview"].includes(application.status)).length}</div>
           </CardContent>
         </Card>
-        <Card className="p-5">
-          <CardHeader className="flex flex-row items-center justify-between py-0">
+        <Card className="overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-5 pb-3 pt-5">
             <div>
-              <CardTitle className="text-sm font-medium">Latest ATS Score</CardTitle>
-              <CardDescription className="text-xs">{atsRole || "Tailored resume"}</CardDescription>
+              <CardTitle className="text-xs font-semibold text-muted-foreground">Latest ATS score</CardTitle>
+              <CardDescription className="mt-1 truncate text-xs">{atsRole || "Tailored resume"}</CardDescription>
             </div>
-            <Activity className="h-4 w-4 text-muted-foreground" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"><Activity className="h-4 w-4" /></span>
           </CardHeader>
-          <CardContent>
-            <Link href="/resume-studio/review" className="text-2xl font-bold hover:text-primary">{atsScore == null ? "—" : `${atsScore}/100`}</Link>
+          <CardContent className="px-5 pb-5 pt-0">
+            <Link href="/resume-studio/review" className="text-3xl font-semibold tracking-tight hover:text-primary">{atsScore == null ? "—" : `${atsScore}/100`}</Link>
           </CardContent>
         </Card>
-        <Card className="p-5">
-          <CardHeader className="flex flex-row items-center justify-between py-0">
+        <Card className="overflow-hidden rounded-2xl transition-shadow hover:shadow-md">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-5 pb-3 pt-5">
             <div>
-              <CardTitle className="text-sm font-medium">Unread Notifications</CardTitle>
-              <CardDescription className="text-xs">Reminders and digests</CardDescription>
+              <CardTitle className="text-xs font-semibold text-muted-foreground">Unread notifications</CardTitle>
+              <CardDescription className="mt-1 text-xs">Reminders and digests</CardDescription>
             </div>
-            <Activity className="h-4 w-4 text-muted-foreground" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"><Activity className="h-4 w-4" /></span>
           </CardHeader>
-          <CardContent>
-            <Link href="/notifications" className="text-2xl font-bold hover:text-primary">{unreadCount}</Link>
+          <CardContent className="px-5 pb-5 pt-0">
+            <Link href="/notifications" className="text-3xl font-semibold tracking-tight hover:text-primary">{unreadCount}</Link>
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-border/70 px-5 py-4 sm:px-6">
           <CardTitle className="flex items-center gap-2">
             <Activity className="h-4 w-4" /> Recommended Opportunities
           </CardTitle>
           <CardDescription>Top matches from public sources and imported job alerts</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {opportunities.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               <AlertCircle className="mx-auto h-8 w-8 mb-2 opacity-50" />

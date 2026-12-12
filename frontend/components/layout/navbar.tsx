@@ -3,40 +3,36 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import {
-  Menu,
-  LayoutDashboard,
-  Inbox,
-  FileText,
-  Mail,
-  Briefcase,
-  BarChart3,
-  UserCircle,
-  Settings,
-  LogOut,
-  ChevronRight,
-  Bell,
-} from "lucide-react"
+import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { authService } from "@/lib/auth"
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { api } from "@/lib/api"
+import { authService } from "@/lib/auth"
+import { ThemeToggle } from "@/components/layout/theme-toggle"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/inbox", label: "Opportunity Inbox", icon: Inbox },
-  { href: "/resume-studio", label: "Resume Studio", icon: FileText },
-  { href: "/applications", label: "Applications", icon: Briefcase },
-  { href: "/insights", label: "Career Insights", icon: BarChart3 },
-  { href: "/profile", label: "Profile", icon: UserCircle },
-  { href: "/integrations", label: "Integrations", icon: Mail },
-  { href: "/settings", label: "Settings", icon: Settings },
-]
+const PAGE_LABELS: Record<string, string> = {
+  "/dashboard": "Dashboard",
+  "/inbox": "Opportunity inbox",
+  "/applications": "Applications",
+  "/resume-studio": "Resume studio",
+  "/insights": "Career insights",
+  "/integrations": "Email & sources",
+  "/notifications": "Notifications",
+  "/profile": "Career profile",
+}
 
 export function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0)
-  const pathname = usePathname()
+  const pathname = usePathname() ?? "/dashboard"
   const router = useRouter()
+  const pageLabel = Object.entries(PAGE_LABELS)
+    .sort(([a], [b]) => b.length - a.length)
+    .find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1] ?? "Workspace"
 
   useEffect(() => {
     let cancelled = false
@@ -54,71 +50,55 @@ export function Navbar() {
     return () => { cancelled = true; window.clearInterval(interval) }
   }, [pathname])
 
-  const handleLogout = async () => {
-    await authService.logout()
-    router.push("/login")
+  async function handleLogout() {
+    await authService.logout().catch(() => undefined)
+    router.replace("/login")
   }
 
   return (
-    <nav className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="flex flex-1 items-center justify-between px-6 py-3 bg-background border-b">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-xl font-bold tracking-tighter text-primary">
-              ApplyPilot
-            </span>
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">AI</span>
+    <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
+      <div className="flex h-16 items-center justify-between gap-3 pl-16 pr-4 sm:pr-6 md:pl-6">
+        <div className="min-w-0">
+          <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+            <span>Workspace</span><span aria-hidden="true">/</span>
+            <span className="font-medium text-foreground">{pageLabel}</span>
+          </div>
+          <p className="truncate text-sm font-semibold text-foreground sm:hidden">{pageLabel}</p>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <Link href="/inbox" className="hidden h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-xs text-muted-foreground transition-colors hover:border-blue-200 hover:text-foreground lg:flex" aria-label="Browse and search opportunities">
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Explore opportunities</span>
           </Link>
-        </div>
-
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon
-            const active = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-accent text-accent-foreground"
-                    : "text-foreground hover:bg-accent hover:text-accent-foreground"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span className={active ? "font-semibold" : ""}>{item.label}</span>
-              </Link>
-            )
-          })}
-        </div>
-
-        <div className="flex items-center gap-4">
-          <Button
-            variant="outline"
-            size="sm"
-            asChild
-            className="hidden md:block flex items-center gap-2"
-          >
-            <Link href="/notifications" className="relative flex items-center gap-2">
-              <Bell className="h-4 w-4" /> Notifications
-              {unreadCount > 0 && <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+          <ThemeToggle />
+          <Button variant="ghost" size="icon" asChild className="relative">
+            <Link href="/notifications" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}>
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-card" />}
             </Link>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="md:hidden">
-                <Menu className="h-4 w-4" />
+              <Button variant="ghost" className="h-10 gap-2 px-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">AP</span>
+                <span className="hidden text-xs font-medium sm:inline">My account</span>
+                <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild><Link href="/notifications"><Bell className="h-4 w-4 mr-2" /> Notifications {unreadCount > 0 ? `(${unreadCount})` : ""}</Link></DropdownMenuItem>
-              <DropdownMenuItem onClick={handleLogout}><LogOut className="h-4 w-4 mr-2" /> Sign out</DropdownMenuItem>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem asChild>
+                <Link href="/profile"><UserRound className="mr-2 h-4 w-4" />Career profile</Link>
+              </DropdownMenuItem>
+              <div role="separator" className="my-1 h-px bg-border" />
+              <DropdownMenuItem onClick={handleLogout} className="text-rose-600 focus:text-rose-600">
+                <LogOut className="mr-2 h-4 w-4" />Sign out
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
-
-    </nav>
+    </header>
   )
 }
 
