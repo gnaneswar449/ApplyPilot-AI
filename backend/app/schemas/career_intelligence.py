@@ -11,8 +11,10 @@ class CareerIntelligenceRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_input(self):
-        if not (self.job_description and self.job_description.strip()) and not self.opportunity_ids:
-            raise ValueError("Provide a job description or select saved opportunities")
+        has_target_role = bool(self.target_role and self.target_role.strip())
+        has_job_description = bool(self.job_description and self.job_description.strip())
+        if not has_target_role and not has_job_description and not self.opportunity_ids:
+            raise ValueError("Enter a target role, paste a job description, or select saved opportunities")
         return self
 
 

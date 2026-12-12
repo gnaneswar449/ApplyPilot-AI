@@ -34,12 +34,12 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI's core job-search workflow has been exercised locally and in production with isolated synthetic accounts. A 5.28 MB synthetic DOCX passed private upload, parsing, profile save, ATS analysis, and role-specific tailoring; Remote OK, Jobicy, and We Work Remotely synced and ranked jobs; an application packet and unsent outreach draft were created; and private deletion passed. The web app and API are deployed on Vercel with Neon PostgreSQL and private Vercel Blob storage. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; additional job-board coverage depends on a documented, permitted connector.
+ApplyPilot AI's core job-search workflow has been exercised locally and in production with isolated synthetic accounts. Current checks cover scanned and text PDF parsing, DOCX upload, resume tailoring, role-based career analysis, profile navigation and save, job feed sync, application preparation, and the browser form assistant. The latest backend suite passes 99 tests; frontend type-check, lint, Jest, optimized build, Docker image, and browser smoke checks pass. The web app and API are deployed on Vercel with Neon PostgreSQL and private Vercel Blob storage. Live Gmail/Outlook workflows still require OAuth credentials and each user's consent; additional job-board coverage depends on a documented, permitted connector.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
 | Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
-| Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
+| Master resume intake | ✅ Ready | Upload a PDF or DOCX; OCR reads scanned pages before extracting skills and experience |
 | Production hosting | ✅ Live | Vercel web and API use Neon and private Blob; resume-to-opportunity-to-draft flow passed in production |
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
@@ -53,7 +53,7 @@ ApplyPilot AI's core job-search workflow has been exercised locally and in produ
 | Employer outreach | ✅ Implemented | Draft personalized email; separate Gmail/Outlook send consent and explicit confirmation are required |
 | Browser form assistant | ✅ Implemented | Local Chrome/Edge extension fills recognized blank application fields; user reviews and submits |
 | Notifications and daily digest | ✅ Implemented | Review deadline reminders, new listings, application updates, and saved email alerts |
-| Career Intelligence | ✅ MVP | Compare role requirements with profile/resume evidence, prioritize skills, and practice generated interview prompts |
+| Career Intelligence | ✅ MVP | Start with a target role or add a job post for role-specific skill evidence, concise practice tasks, and interview prompts |
 
 > **Source and match transparency:** The agent checks the public connectors enabled in the deployment (Remote OK, We Work Remotely, and Jobicy by default) and mailboxes users authorize. Platforms without an available, permitted integration are not silently scraped. Listings retain their source and original links. Match scores use available profile/listing data and do not guarantee hiring eligibility.
 
@@ -322,7 +322,7 @@ Mailbox discovery starts with read access. Sending permission is a separate opt-
 | 9 | Additional opportunity sources | ✅ Implemented |
 | 10 | Notifications and application tracker | ✅ Implemented; schedule daily task for digests |
 | 11 | Career intelligence | ✅ Implemented; deterministic analysis from saved evidence |
-| 12 | Agent workflow, final quality, and deployment | 🟡 Core workflow checked locally; Vercel resources and cloud smoke test pending |
+| 12 | Agent workflow, final quality, and deployment | 🟡 Core workflow deployed and smoke tested; mailbox OAuth and external submission integrations still need their provider credentials and user consent |
 
 See [the full project plan](./PROJECT_PLAN.md) for milestone acceptance criteria and connector feasibility notes.
 

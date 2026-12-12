@@ -14,6 +14,12 @@ def test_career_request_requires_nonblank_role_input_and_limits_selected_roles()
     except ValidationError:
         pass
     assert CareerIntelligenceRequest(job_description="Python developer role").job_description
+    assert CareerIntelligenceRequest(target_role="Data Analyst").target_role == "Data Analyst"
+    try:
+        CareerIntelligenceRequest(target_role="   ")
+        raise AssertionError("a blank target role must be rejected")
+    except ValidationError:
+        pass
     try:
         CareerIntelligenceRequest(opportunity_ids=[uuid4() for _ in range(11)])
         raise AssertionError("more than 10 opportunities must be rejected")
@@ -87,3 +93,31 @@ def test_skill_match_uses_token_boundaries():
     )
     assert "Go" not in result["candidate_skills"]
     assert "Go" not in result["roles"][0]["matched_skills"]
+
+
+def test_role_only_analysis_creates_a_relevant_data_analyst_roadmap():
+    result = analyze_career_intelligence(
+        roles=[{"title": "Data Analyst", "description": ""}],
+        profile_skills=["SQL"],
+    )
+
+    role = result["roles"][0]
+    assert role["requested_skills"] == ["SQL", "Excel", "Python", "Statistics", "Data Visualization", "Data Storytelling"]
+    assert role["matched_skills"] == ["SQL"]
+    assert role["coverage_percent"] == 17
+    assert result["learning_priorities"][0]["skill"] == "Excel"
+    assert result["learning_priorities"][0]["next_step"] == "Build a reusable spreadsheet and summarize the decision it supports."
+
+
+def test_product_role_roadmap_uses_short_role_specific_actions():
+    result = analyze_career_intelligence(
+        roles=[{"title": "Product Manager", "description": ""}],
+        profile_skills=["User Research", "Product Strategy"],
+        resume_text="I have led user research and wrote product strategy briefs.",
+    )
+
+    assert result["roles"][0]["matched_skills"][:2] == ["User Research", "Product Strategy"]
+    assert result["learning_priorities"]
+    assert "activation metric" in next(
+        item["next_step"] for item in result["learning_priorities"] if item["skill"] == "Product Analytics"
+    )

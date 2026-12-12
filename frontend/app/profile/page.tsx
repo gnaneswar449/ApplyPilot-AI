@@ -167,6 +167,7 @@ export default function CareerProfilePage() {
           in_app_notifications: preferences.in_app_notifications,
         }),
       ])
+      window.dispatchEvent(new Event("applypilot:profile-updated"))
       setMessage("Your profile and discovery preferences are saved.")
     } catch (saveError: any) {
       setError(saveError.response?.data?.detail || "We couldn't save your changes. Please check the fields and try again.")

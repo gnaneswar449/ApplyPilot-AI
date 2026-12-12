@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation"
 import { upload } from "@vercel/blob/client"
 import { api, getApiErrorMessage } from "@/lib/api"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { AlertTriangle, FileText, Upload } from "lucide-react"
+import { AlertTriangle, FileText, LoaderCircle } from "lucide-react"
 import Link from "next/link"
 
 export default function UploadPage() {
@@ -108,7 +107,7 @@ export default function UploadPage() {
                 type="file"
                 accept=".pdf,.docx"
                 onChange={handleFileChange}
-                className="block w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                className="block w-full cursor-pointer text-sm text-muted-foreground file:mr-4 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary-foreground hover:file:bg-primary/90"
               />
               {file && (
                 <p className="text-xs text-muted-foreground flex items-center gap-2">
@@ -117,15 +116,14 @@ export default function UploadPage() {
               )}
             </div>
             <Button type="submit" className="w-full" disabled={loading || !fileIsSupported}>
-              {loading ? "Uploading and parsing…" : "Upload & Parse Resume"}
+              {loading ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" />Uploading and reading resume…</> : "Upload & Parse Resume"}
             </Button>
           </form>
         </CardContent>
         <CardFooter>
           <p className="text-xs text-muted-foreground">
-            Your file is uploaded to your account and parsed by ApplyPilot&apos;s API. Review the
-            extracted text and skills before using them in an application. Scanned PDFs are not
-            OCR-processed yet.
+            Your file is stored with your account and parsed before use. Scanned PDFs are read with OCR;
+            review the extracted text and skills before using them in an application.
           </p>
         </CardFooter>
       </Card>

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { Bell, ChevronDown, LogOut, Search, UserRound } from "lucide-react"
+import { Bell, ChevronDown, LogOut, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { authService } from "@/lib/auth"
@@ -28,6 +28,8 @@ const PAGE_LABELS: Record<string, string> = {
 
 export function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0)
+  const [accountName, setAccountName] = useState("My account")
+  const [accountInitials, setAccountInitials] = useState("U")
   const pathname = usePathname() ?? "/dashboard"
   const router = useRouter()
   const pageLabel = Object.entries(PAGE_LABELS)
@@ -48,6 +50,36 @@ export function Navbar() {
     loadCount()
     const interval = window.setInterval(loadCount, 60_000)
     return () => { cancelled = true; window.clearInterval(interval) }
+  }, [pathname])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadAccount = async () => {
+      if (!localStorage.getItem("access_token")) return
+      try {
+        const { data } = await api.get("/users/me")
+        if (cancelled) return
+        const name = typeof data.full_name === "string" ? data.full_name.trim() : ""
+        const email = typeof data.email === "string" ? data.email.trim() : ""
+        const label = name || email.split("@")[0] || "My account"
+        const initials = name
+          ? name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase()
+          : (email.split("@")[0].slice(0, 2) || "U").toUpperCase()
+        setAccountName(label)
+        setAccountInitials(initials)
+      } catch {
+        if (!cancelled) {
+          setAccountName("My account")
+          setAccountInitials("U")
+        }
+      }
+    }
+    void loadAccount()
+    window.addEventListener("applypilot:profile-updated", loadAccount)
+    return () => {
+      cancelled = true
+      window.removeEventListener("applypilot:profile-updated", loadAccount)
+    }
   }, [pathname])
 
   async function handleLogout() {
@@ -78,19 +110,19 @@ export function Navbar() {
               {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-card" />}
             </Link>
           </Button>
+          <Button variant="ghost" asChild className="h-10 gap-2 px-2.5">
+            <Link href="/profile" aria-label="Open career profile" title="Open career profile">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">{accountInitials}</span>
+              <span className="hidden max-w-32 truncate text-xs font-medium sm:inline">{accountName}</span>
+            </Link>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-10 gap-2 px-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">AP</span>
-                <span className="hidden text-xs font-medium sm:inline">My account</span>
-                <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" aria-hidden="true" />
+              <Button variant="ghost" size="icon" aria-label="Account options" className="h-9 w-8">
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem asChild>
-                <Link href="/profile"><UserRound className="mr-2 h-4 w-4" />Career profile</Link>
-              </DropdownMenuItem>
-              <div role="separator" className="my-1 h-px bg-border" />
               <DropdownMenuItem onClick={handleLogout} className="text-rose-600 focus:text-rose-600">
                 <LogOut className="mr-2 h-4 w-4" />Sign out
               </DropdownMenuItem>

@@ -47,6 +47,14 @@ async def analyze_career_path(
             "required_skills": [],
             "preferred_skills": [],
         })
+    elif request.target_role and request.target_role.strip() and not roles:
+        roles.append({
+            "title": request.target_role.strip(),
+            "company": None,
+            "description": "",
+            "required_skills": [],
+            "preferred_skills": [],
+        })
 
     profile_result = await db.execute(
         select(CareerProfile).where(

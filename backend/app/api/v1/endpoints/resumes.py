@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -73,7 +74,7 @@ def _parse_resume(filename: str, contents: bytes) -> ParsedResume:
                 raise ValueError("The file does not contain a valid DOCX document.")
     raw_text = extract_text(filename, contents)
     if not raw_text.strip():
-        raise ValueError("No readable text was found. Scanned PDFs are not supported yet.")
+        raise ValueError("No readable text could be extracted. Try a clearer PDF or an editable DOCX file.")
     return extract_sections(raw_text)
 
 
@@ -121,7 +122,7 @@ async def upload_resume(
 
     filename = file.filename or "resume"
     try:
-        parsed = _parse_resume(filename, contents)
+        parsed = await run_in_threadpool(_parse_resume, filename, contents)
     except Exception as exc:  # noqa: BLE001 - parser errors are user-correctable upload failures
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -199,7 +200,7 @@ async def upload_resume_from_blob(
         contents = await read_stored_file(pathname, str(current_user.id), metadata.size)
         if len(contents) != metadata.size:
             raise ValueError("The uploaded file could not be read completely.")
-        parsed = _parse_resume(filename, contents)
+        parsed = await run_in_threadpool(_parse_resume, filename, contents)
     except HTTPException:
         await _delete_blob_after_failed_upload(pathname, current_user.id)
         raise
