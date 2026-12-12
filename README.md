@@ -146,6 +146,16 @@ The repository is prepared for a split Vercel deployment. Create two Vercel proj
 | `applypilot-web` | `frontend` | Next.js |
 | `applypilot-api` | `backend` | FastAPI / Python |
 
+#### Recommended data and domain layout
+
+- **Neon PostgreSQL:** user accounts, preferences, parsed resume text, opportunities, matches, application packets, and encrypted OAuth tokens. Connect it through Vercel's Neon integration. Use the pooled URL for API traffic and the direct URL for migrations.
+- **Private Vercel Blob:** original PDF/DOCX files only. Keep the store private, connect it to both Vercel projects, and choose a storage region close to the primary users and database. Never put resume files in Git or a public bucket.
+- **`www.<your-domain>`:** public product site. If there is no separate marketing site, redirect this hostname to the app. Configure the apex domain to redirect to the chosen canonical web hostname.
+- **`app.<your-domain>`:** authenticated ApplyPilot interface.
+- **`api.<your-domain>`:** FastAPI backend and OAuth callback receiver.
+
+If you do not own a domain yet, use the stable Vercel production hostnames first and attach custom domains later. Keep preview deployments on separate database branches and do not register preview URLs as production OAuth callbacks.
+
 Create a **Neon PostgreSQL** database and a **private Vercel Blob** store. Connect the same private Blob store to both projects so the web app can issue authenticated direct-upload tokens and the API can read and remove each user's resume. Vercel's [FastAPI runtime](https://vercel.com/docs/frameworks/backend/fastapi) detects the app entry point; [`backend/vercel.json`](./backend/vercel.json) configures the protected daily agent cycle. The backend runs Alembic migrations on a production build only when `RUN_MIGRATIONS=true`. Resume uploads use Vercel's [authenticated direct-upload flow](https://vercel.com/docs/vercel-blob/client-upload) with a [private Blob store](https://vercel.com/docs/vercel-blob/private-storage).
 
 Set these environment variables in the Vercel project settings:
@@ -156,7 +166,8 @@ Set these environment variables in the Vercel project settings:
 | `applypilot-web` | `NEXT_PUBLIC_RESUME_UPLOAD_MODE` | `vercel_blob` (set for Preview and Production) |
 | `applypilot-api` | `APP_ENV` | `production` |
 | `applypilot-api` | `APP_DEBUG` | `false` |
-| `applypilot-api` | `DATABASE_URL` | Neon PostgreSQL connection URL |
+| `applypilot-api` | `DATABASE_URL` | Neon pooled PostgreSQL URL for API runtime connections |
+| `applypilot-api` | `DATABASE_URL_UNPOOLED` | Neon direct PostgreSQL URL for production Alembic migrations |
 | `applypilot-api` | `SECRET_KEY` | Unique random secret of at least 32 characters |
 | `applypilot-api` | `CRON_SECRET` | Unique random secret of at least 32 characters |
 | `applypilot-api` | `FRONTEND_URL` | The deployed web app's HTTPS origin |
@@ -166,7 +177,14 @@ Set these environment variables in the Vercel project settings:
 | `applypilot-api` | `RUN_MIGRATIONS` | `true` for production builds |
 | `applypilot-api` | `ENABLE_EMAIL_INTEGRATION` | `false` until Gmail and Microsoft OAuth are configured |
 
-Keep database URLs and signing secrets private; never add them to Git. Configure `FRONTEND_URL` and CORS for the exact deployed web origin. Add a narrowly scoped preview-origin regex only if preview deployments need API access. To enable mailbox discovery, add the matching provider's client ID, secret, and production HTTPS callback URL (for example, `GOOGLE_REDIRECT_URI=https://applypilot-api.vercel.app/api/v1/integrations/email/gmail/callback`), then set `ENABLE_EMAIL_INTEGRATION=true`. Gmail and Microsoft can be configured independently; an optional `EMAIL_TOKEN_ENCRYPTION_KEY` overrides the key derived from `SECRET_KEY`. After setting the variables, deploy the API first, then set its origin on the web project and deploy the frontend. Vercel registers the [daily cron job](https://vercel.com/docs/cron-jobs) from the backend project's configuration. Verify `/health`, account creation, and a synthetic PDF or DOCX upload before inviting users. A Vercel deployment does not include a database or Blob store until those resources are attached.
+Keep database URLs and signing secrets private; never add them to Git. Set `NEXT_PUBLIC_API_URL=https://api.<your-domain>` on the web project, and set `FRONTEND_URL=https://app.<your-domain>` plus the exact CORS origin on the API project. Register these exact production OAuth callback URLs with the providers:
+
+| Provider | Callback URL |
+| --- | --- |
+| Gmail | `https://api.<your-domain>/api/v1/integrations/email/gmail/callback` |
+| Microsoft Outlook | `https://api.<your-domain>/api/v1/integrations/email/outlook/callback` |
+
+The callbacks return the user to `https://app.<your-domain>/integrations`. OAuth providers require the callback URL to match the registered URI exactly; keep localhost callbacks in a separate development OAuth app. To enable mailbox discovery, configure the provider's client ID and secret, then set `ENABLE_EMAIL_INTEGRATION=true`. Gmail and Microsoft can be configured independently; an optional `EMAIL_TOKEN_ENCRYPTION_KEY` overrides the key derived from `SECRET_KEY`. Add a narrowly scoped preview-origin regex only if preview deployments need API access. Deploy the API first, then set its origin on the web project and deploy the frontend. Vercel registers the [daily cron job](https://vercel.com/docs/cron-jobs) from the backend project's configuration. Verify `/health`, account creation, and a synthetic PDF or DOCX upload before inviting users. A Vercel deployment does not include a database or Blob store until those resources are attached.
 
 ### Option B — Run services locally
 
