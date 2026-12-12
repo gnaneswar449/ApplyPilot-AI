@@ -121,7 +121,7 @@ async def head_stored_file(pathname: str, user_id: str):
     response = await _blob_proxy_request("HEAD", pathname, user_id)
     return SimpleNamespace(
         content_type=response.headers.get("content-type", "application/octet-stream"),
-        size=int(response.headers.get("content-length", "0")),
+        size=int(response.headers.get("x-applypilot-file-size", response.headers.get("content-length", "0"))),
     )
 
 

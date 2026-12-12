@@ -43,3 +43,21 @@ async def test_private_blob_reads_are_requested_in_bounded_ranges(monkeypatch):
 
     assert result == contents
     assert requests == [(0, chunk_size - 1), (chunk_size, len(contents) - 1)]
+
+
+@pytest.mark.asyncio
+async def test_private_blob_metadata_reads_size_from_explicit_bridge_header(monkeypatch):
+    async def fake_proxy_request(method, pathname, user_id, range_header=None):
+        assert (method, pathname, user_id, range_header) == ("HEAD", "resumes/user/resume.pdf", "user", None)
+        return httpx.Response(
+            200,
+            headers={"x-applypilot-file-size": "5279960", "content-type": "application/pdf"},
+        )
+
+    monkeypatch.setattr(file_storage, "uses_vercel_blob_storage", lambda: True)
+    monkeypatch.setattr(file_storage, "_blob_proxy_request", fake_proxy_request)
+
+    metadata = await file_storage.head_stored_file("resumes/user/resume.pdf", "user")
+
+    assert metadata.size == 5279960
+    assert metadata.content_type == "application/pdf"

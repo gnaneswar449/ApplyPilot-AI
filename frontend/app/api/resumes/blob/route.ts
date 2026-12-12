@@ -45,6 +45,7 @@ export async function HEAD(request: Request) {
       status: 200,
       headers: {
         "Content-Length": String(metadata.size),
+        "X-ApplyPilot-File-Size": String(metadata.size),
         "Content-Type": metadata.contentType,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
