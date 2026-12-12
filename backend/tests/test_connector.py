@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
+from app.api.v1.endpoints.connectors import deduplicate_fetched_jobs
 from app.services.connector import ConnectorFactory, ConnectorStatus
 from app.services.connectors.remote_ok import (
     RemoteOkConnector,
@@ -33,6 +36,20 @@ def test_remote_ok_job_normalizes_to_connector_contract():
     assert job.salary_range == "90000–120000 USD"
     assert job.source_platform == "Remote OK"
     assert job.original_application_url.startswith("https://remoteok.com/")
+
+
+def test_fetched_jobs_with_repeated_source_ids_keep_one_latest_listing():
+    jobs = [
+        SimpleNamespace(id="job-1", title="Older title"),
+        SimpleNamespace(id="job-2", title="Other title"),
+        SimpleNamespace(id="job-1", title="Updated title"),
+    ]
+
+    unique_jobs, duplicate_count = deduplicate_fetched_jobs(jobs)
+
+    assert [job.id for job in unique_jobs] == ["job-1", "job-2"]
+    assert unique_jobs[0].title == "Updated title"
+    assert duplicate_count == 1
 
 
 def test_remote_ok_skips_incomplete_or_unsafe_listing():

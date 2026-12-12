@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { authService } from "@/lib/auth"
+import { getApiErrorMessage } from "@/lib/api"
 import { AuthLayout } from "@/components/auth/auth-layout"
 
 export default function RegisterPage() {
@@ -34,8 +35,8 @@ export default function RegisterPage() {
       })
       router.push("/dashboard")
       router.refresh()
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Registration failed. Please try again.")
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Registration failed. Please try again."))
     } finally {
       setLoading(false)
     }

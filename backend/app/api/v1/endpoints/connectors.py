@@ -8,7 +8,7 @@ from sqlalchemy import and_, desc, func, or_, select
 
 from app.api.deps import CurrentUser, DbSession
 from app.models.opportunity import ConnectorSyncHistory, Opportunity, OpportunitySource
-from app.services.connector import ConnectorFactory
+from app.services.connector import ConnectorFactory, FetchedOpportunity
 from app.services.connectors import public_feeds, remote_ok  # noqa: F401 - registers the built-in connectors
 from app.services.connectors.remote_ok import parse_remote_ok_date
 from app.services.opportunity_quality import listing_identity, normalize_identity_part
@@ -20,6 +20,15 @@ class SyncRequest(BaseModel):
     tags: Optional[List[str] | str] = None
     category: Optional[str] = None
     search: Optional[str] = None
+
+
+def deduplicate_fetched_jobs(
+    jobs: list[FetchedOpportunity],
+) -> tuple[list[FetchedOpportunity], int]:
+    unique_by_source_id: dict[str, FetchedOpportunity] = {}
+    for job in jobs:
+        unique_by_source_id[job.id] = job
+    return list(unique_by_source_id.values()), len(jobs) - len(unique_by_source_id)
 
 
 def _opportunity_values(job: Any, user_id: UUID, source_id: UUID) -> Dict[str, Any]:
@@ -111,6 +120,10 @@ async def sync_connector(
         if not connected:
             raise RuntimeError(message)
         jobs, summary = await connector.fetch_opportunities(**config)
+        fetched_count = len(jobs)
+        jobs, duplicate_source_ids = deduplicate_fetched_jobs(jobs)
+        if duplicate_source_ids:
+            summary = f"{summary} Ignored {duplicate_source_ids} repeated source IDs."
         created_count = 0
         updated_count = 0
         existing_by_source_id = {}
@@ -164,7 +177,7 @@ async def sync_connector(
                 updated_count += 1
 
         history.status = "succeeded"
-        history.fetched_count = len(jobs)
+        history.fetched_count = fetched_count
         history.created_count = created_count
         history.updated_count = updated_count
         history.completed_at = datetime.now(timezone.utc)
