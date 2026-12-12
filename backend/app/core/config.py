@@ -4,6 +4,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 
+def cors_origins_for(app_env: str, frontend_url: str) -> list[str]:
+    origins = [frontend_url]
+    if app_env.strip().casefold() != "production" and "http://localhost:3000" not in origins:
+        origins.append("http://localhost:3000")
+    return origins
+
+
 class Settings(BaseSettings):
     # Application
     app_name: str = "ApplyPilot AI"
@@ -81,6 +88,8 @@ class Settings(BaseSettings):
             raise ValueError("APP_DEBUG must be false in production")
         if not self.frontend_url.startswith("https://"):
             raise ValueError("Production FRONTEND_URL must use HTTPS")
+        if self.storage_backend.strip().casefold() not in {"vercel_blob", "vercel-blob"}:
+            raise ValueError("Production requires private Vercel Blob resume storage")
         try:
             database_host = make_url(self.database_url).host
         except Exception as exc:

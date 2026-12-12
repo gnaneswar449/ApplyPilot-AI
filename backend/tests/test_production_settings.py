@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings
+from app.core.config import Settings, cors_origins_for
 
 
 def _production_settings(**overrides):
@@ -9,6 +9,7 @@ def _production_settings(**overrides):
         "app_env": "production",
         "app_debug": False,
         "frontend_url": "https://applypilot-web.vercel.app",
+        "storage_backend": "vercel_blob",
         "database_url": "postgresql://user:password@ep-example.neon.tech/app?sslmode=require",
         "secret_key": "test-production-secret-123456789012345678901234567890",
         "cron_secret": "test-cron-secret-12345678901234567890123456789012",
@@ -35,3 +36,17 @@ def test_production_rejects_partial_mail_provider_credentials():
 def test_production_rejects_local_database():
     with pytest.raises(ValidationError, match="managed database"):
         _production_settings(database_url="postgresql://user:password@localhost/app")
+
+
+def test_production_requires_blob_resume_storage():
+    with pytest.raises(ValidationError, match="private Vercel Blob"):
+        _production_settings(storage_backend="local")
+
+
+def test_cors_excludes_localhost_in_production():
+    assert cors_origins_for("production", "https://applypilot-web.vercel.app") == [
+        "https://applypilot-web.vercel.app"
+    ]
+    assert cors_origins_for("development", "http://localhost:3000") == [
+        "http://localhost:3000",
+    ]
