@@ -1,7 +1,6 @@
 "use client"
 
-import { X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
@@ -19,19 +18,12 @@ const NAV_ITEMS = [
 
 export function Sidebar() {
   const [open, setOpen] = useState(false)
-  const isMobile = typeof window !== "undefined" && window.innerWidth < 768
 
-  useEffect(() => {
-    const handleResize = () => setOpen(window.innerWidth >= 768)
-    window.addEventListener("resize", handleResize)
-    return () => window.removeEventListener("resize", handleResize)
-  }, [])
-
-  if (isMobile) {
-    return (
+  return (
+    <>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button variant="outline" size="sm" className="hidden sm:block">
+          <Button variant="outline" size="sm" className="md:hidden">
             Menu
           </Button>
         </SheetTrigger>
@@ -49,22 +41,19 @@ export function Sidebar() {
           </nav>
         </SheetContent>
       </Sheet>
-    )
-  }
-
-  return (
-    <aside className="hidden md:flex flex-col w-64 border-r bg-background">
-      <nav className="flex-1 flex-col p-4 space-y-1">
-        {NAV_ITEMS.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="flex items-center gap-3 px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors"
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-    </aside>
+      <aside className="hidden md:flex flex-col w-64 border-r bg-background">
+        <nav className="flex-1 flex-col p-4 space-y-1">
+          {NAV_ITEMS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex items-center gap-3 px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </aside>
+    </>
   )
 }
