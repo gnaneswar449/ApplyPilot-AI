@@ -10,6 +10,7 @@ def _production_settings(**overrides):
         "app_debug": False,
         "frontend_url": "https://applypilot-web.vercel.app",
         "storage_backend": "vercel_blob",
+        "blob_proxy_secret": "test-private-blob-proxy-secret-123456",
         "database_url": "postgresql://user:password@ep-example.neon.tech/app?sslmode=require",
         "secret_key": "test-production-secret-123456789012345678901234567890",
         "cron_secret": "test-cron-secret-12345678901234567890123456789012",
@@ -41,6 +42,11 @@ def test_production_rejects_local_database():
 def test_production_requires_blob_resume_storage():
     with pytest.raises(ValidationError, match="private Vercel Blob"):
         _production_settings(storage_backend="local")
+
+
+def test_production_requires_private_blob_proxy_secret():
+    with pytest.raises(ValidationError, match="private Blob proxy secret"):
+        _production_settings(blob_proxy_secret="too-short")
 
 
 def test_cors_excludes_localhost_in_production():

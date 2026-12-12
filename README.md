@@ -34,13 +34,13 @@ Discover relevant opportunities, keep your career profile organized, and bring y
 
 ## ✨ Product status
 
-ApplyPilot AI's core job-search workflow has been exercised locally with an isolated synthetic account: resume upload and parsing, profile preferences, public job discovery, relevance matching, ATS analysis, tailored resume versions, and an application packet. **The Vercel production deployment is the remaining release step** and requires a managed PostgreSQL database and private resume storage. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; broader job-board coverage depends on a documented, permitted connector.
+ApplyPilot AI's core job-search workflow has been exercised locally with an isolated synthetic account: resume upload and parsing, profile preferences, public job discovery, relevance matching, ATS analysis, tailored resume versions, and an application packet. The production web app and API are deployed on Vercel, with Neon PostgreSQL and a private Vercel Blob store provisioned. The production private resume upload and parse flow is under end-to-end verification. Live Gmail/Outlook workflows require OAuth credentials and each user's consent; broader job-board coverage depends on a documented, permitted connector.
 
 | Capability | Status | What you can do |
 | --- | :---: | --- |
 | Account and career profile | ✅ Ready | Register and sign in; profile and preference APIs are available |
 | Master resume intake | ✅ Ready | Upload a PDF or DOCX and extract text and basic skills |
-| Production hosting | 🚧 Setup required | Vercel deployment configuration is prepared; connect managed PostgreSQL and private Blob storage before production resume uploads |
+| Production hosting | 🟡 Deployed | Vercel web and API projects are live with Neon and private Blob provisioned; synthetic resume upload verification is in progress |
 | Remote OK discovery | ✅ Ready | Sync public remote roles, optionally filtered by tags |
 | Opportunity inbox | ✅ MVP | Search, filter, sort, and page through collected jobs |
 | Freshness and duplicate handling | ✅ Ready | See when a job was last verified; duplicates are hidden by default |
@@ -149,14 +149,14 @@ The repository is prepared for a split Vercel deployment. Create two Vercel proj
 #### Recommended data and domain layout
 
 - **Neon PostgreSQL:** user accounts, preferences, parsed resume text, opportunities, matches, application packets, and encrypted OAuth tokens. Connect it through Vercel's Neon integration. Use the pooled URL for API traffic and the direct URL for migrations.
-- **Private Vercel Blob:** original PDF/DOCX files only. Keep the store private, connect it to both Vercel projects, and choose a storage region close to the primary users and database. Never put resume files in Git or a public bucket.
+- **Private Vercel Blob:** original PDF/DOCX files only. The private store is connected to the web project, which authorizes direct uploads and serves a small authenticated API bridge for bounded reads and deletes. The API never receives Blob credentials. Never put resume files in Git or a public bucket.
 - **`www.<your-domain>`:** public product site. If there is no separate marketing site, redirect this hostname to the app. Configure the apex domain to redirect to the chosen canonical web hostname.
 - **`app.<your-domain>`:** authenticated ApplyPilot interface.
 - **`api.<your-domain>`:** FastAPI backend and OAuth callback receiver.
 
 If you do not own a domain yet, use the stable Vercel production hostnames first and attach custom domains later. Keep preview deployments on separate database branches and do not register preview URLs as production OAuth callbacks.
 
-Create a **Neon PostgreSQL** database and a **private Vercel Blob** store. Connect the same private Blob store to both projects so the web app can issue authenticated direct-upload tokens and the API can read and remove each user's resume. Vercel's [FastAPI runtime](https://vercel.com/docs/frameworks/backend/fastapi) detects the app entry point; [`backend/vercel.json`](./backend/vercel.json) configures the protected daily agent cycle. The backend runs Alembic migrations on a production build only when `RUN_MIGRATIONS=true`. Resume uploads use Vercel's [authenticated direct-upload flow](https://vercel.com/docs/vercel-blob/client-upload) with a [private Blob store](https://vercel.com/docs/vercel-blob/private-storage).
+Create a **Neon PostgreSQL** database and a **private Vercel Blob** store. Attach the Blob store to the web project: the web app issues authenticated direct-upload tokens and provides a shared-secret API bridge for user-scoped metadata, 4 MiB file ranges, and deletion. Keep `BLOB_PROXY_SECRET` identical in the web and API projects and mark it sensitive. The API has no Blob access token. Vercel's [FastAPI runtime](https://vercel.com/docs/frameworks/backend/fastapi) detects the app entry point; [`backend/vercel.json`](./backend/vercel.json) configures the protected daily agent cycle. The backend runs Alembic migrations on a production build only when `RUN_MIGRATIONS=true`. Resume uploads use Vercel's [authenticated direct-upload flow](https://vercel.com/docs/vercel-blob/client-upload) with a [private Blob store](https://vercel.com/docs/vercel-blob/private-storage).
 
 Set these environment variables in the Vercel project settings:
 
@@ -164,6 +164,8 @@ Set these environment variables in the Vercel project settings:
 | --- | --- | --- |
 | `applypilot-web` | `NEXT_PUBLIC_API_URL` | The deployed API origin, for example `https://applypilot-api.vercel.app` (set for Preview and Production) |
 | `applypilot-web` | `NEXT_PUBLIC_RESUME_UPLOAD_MODE` | `vercel_blob` (set for Preview and Production) |
+| `applypilot-web` | `BLOB_READ_WRITE_TOKEN` | Automatically added when the private Blob store is connected |
+| `applypilot-web` | `BLOB_PROXY_SECRET` | Shared sensitive secret used to authenticate API bridge requests |
 | `applypilot-api` | `APP_ENV` | `production` |
 | `applypilot-api` | `APP_DEBUG` | `false` |
 | `applypilot-api` | `DATABASE_URL` | Neon pooled PostgreSQL URL for API runtime connections |
@@ -173,6 +175,7 @@ Set these environment variables in the Vercel project settings:
 | `applypilot-api` | `FRONTEND_URL` | The deployed web app's HTTPS origin |
 | `applypilot-api` | `CORS_ORIGIN_REGEX` | Optional regex restricted to the web project's preview hostnames |
 | `applypilot-api` | `STORAGE_BACKEND` | `vercel_blob` |
+| `applypilot-api` | `BLOB_PROXY_SECRET` | The same shared sensitive secret configured on the web project |
 | `applypilot-api` | `MAX_UPLOAD_SIZE_MB` | `10` |
 | `applypilot-api` | `RUN_MIGRATIONS` | `true` for production builds |
 | `applypilot-api` | `ENABLE_EMAIL_INTEGRATION` | `false` until Gmail and Microsoft OAuth are configured |

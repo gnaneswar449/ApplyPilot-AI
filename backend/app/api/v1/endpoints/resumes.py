@@ -77,9 +77,9 @@ def _parse_resume(filename: str, contents: bytes) -> ParsedResume:
     return extract_sections(raw_text)
 
 
-async def _delete_blob_after_failed_upload(pathname: str) -> None:
+async def _delete_blob_after_failed_upload(pathname: str, user_id: UUID) -> None:
     try:
-        await delete_stored_file(pathname)
+        await delete_stored_file(pathname, str(user_id))
     except Exception:  # noqa: BLE001 - don't hide the original validation/storage error
         logger.exception("Could not clean up rejected resume blob")
 
@@ -109,6 +109,12 @@ async def upload_resume(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
+    if uses_vercel_blob_storage():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Use the private resume upload flow for this deployment.",
+        )
+
     max_size_bytes = settings.max_upload_size_mb * 1024 * 1024
     contents = await file.read(max_size_bytes + 1)
     _validate_file(file.filename or "resume", file.content_type or "", len(contents))
@@ -147,12 +153,12 @@ async def upload_resume(
         await db.commit()
     except Exception:
         await db.rollback()
-        await delete_stored_file(stored_path)
+        await delete_stored_file(stored_path, str(current_user.id))
         raise
 
     if existing:
         try:
-            await delete_stored_file(existing.stored_path)
+            await delete_stored_file(existing.stored_path, str(current_user.id))
         except Exception:  # noqa: BLE001 - the replacement is already committed
             logger.exception("Could not remove the replaced resume file")
     await db.refresh(master)
@@ -179,7 +185,7 @@ async def upload_resume_from_blob(
     extension = _validate_blob_upload(pathname, filename, current_user.id)
 
     try:
-        metadata = await head_stored_file(pathname)
+        metadata = await head_stored_file(pathname, str(current_user.id))
     except Exception as exc:  # noqa: BLE001 - Blob SDK errors are deliberately not exposed
         logger.warning("Unable to read private resume metadata: %s", type(exc).__name__)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded resume not found") from exc
@@ -187,18 +193,18 @@ async def upload_resume_from_blob(
     try:
         _validate_file(filename, metadata.content_type or MIME_TYPES[extension], metadata.size)
     except HTTPException:
-        await _delete_blob_after_failed_upload(pathname)
+        await _delete_blob_after_failed_upload(pathname, current_user.id)
         raise
     try:
-        contents = await read_stored_file(pathname)
+        contents = await read_stored_file(pathname, str(current_user.id), metadata.size)
         if len(contents) != metadata.size:
             raise ValueError("The uploaded file could not be read completely.")
         parsed = _parse_resume(filename, contents)
     except HTTPException:
-        await _delete_blob_after_failed_upload(pathname)
+        await _delete_blob_after_failed_upload(pathname, current_user.id)
         raise
     except Exception as exc:  # noqa: BLE001 - parser errors are user-correctable upload failures
-        await _delete_blob_after_failed_upload(pathname)
+        await _delete_blob_after_failed_upload(pathname, current_user.id)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     existing_result = await db.execute(select(MasterResume).where(MasterResume.user_id == current_user.id))
@@ -221,12 +227,12 @@ async def upload_resume_from_blob(
         await db.commit()
     except Exception:
         await db.rollback()
-        await _delete_blob_after_failed_upload(pathname)
+        await _delete_blob_after_failed_upload(pathname, current_user.id)
         raise
 
     if existing:
         try:
-            await delete_stored_file(existing.stored_path)
+            await delete_stored_file(existing.stored_path, str(current_user.id))
         except Exception:  # noqa: BLE001 - the replacement is already committed
             logger.exception("Could not remove the replaced resume blob")
     await db.refresh(master)
@@ -284,7 +290,7 @@ async def delete_my_resume(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ):
     master = await _get_master_resume(db, current_user.id)
-    await delete_stored_file(master.stored_path)
+    await delete_stored_file(master.stored_path, str(current_user.id))
     await db.delete(master)
     await db.commit()
     return None

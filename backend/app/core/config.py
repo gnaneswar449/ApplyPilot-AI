@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     storage_backend: str = "local"
     local_storage_path: str = "./data/uploads"
     max_upload_size_mb: int = 10
+    blob_proxy_secret: str = ""
 
     # Google OAuth
     google_client_id: str = ""
@@ -90,6 +91,8 @@ class Settings(BaseSettings):
             raise ValueError("Production FRONTEND_URL must use HTTPS")
         if self.storage_backend.strip().casefold() not in {"vercel_blob", "vercel-blob"}:
             raise ValueError("Production requires private Vercel Blob resume storage")
+        if len(self.blob_proxy_secret) < 32:
+            raise ValueError("Production requires a private Blob proxy secret")
         try:
             database_host = make_url(self.database_url).host
         except Exception as exc:

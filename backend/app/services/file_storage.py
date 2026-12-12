@@ -1,6 +1,9 @@
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Tuple
+
+import httpx
 
 from app.core.config import settings
 
@@ -62,30 +65,69 @@ def delete_file(relative_path: str) -> bool:
     return False
 
 
-async def read_stored_file(pathname: str) -> bytes:
+async def _blob_proxy_request(
+    method: str,
+    pathname: str,
+    user_id: str,
+    range_header: str | None = None,
+) -> httpx.Response:
+    if not settings.blob_proxy_secret:
+        raise RuntimeError("Private Blob proxy is not configured")
+
+    async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        response = await client.request(
+            method,
+            f"{settings.frontend_url.rstrip('/')}/api/resumes/blob",
+            params={"pathname": pathname},
+            headers={
+                "x-applypilot-proxy-secret": settings.blob_proxy_secret,
+                "x-applypilot-user-id": user_id,
+                **({"range": range_header} if range_header else {}),
+            },
+        )
+    response.raise_for_status()
+    return response
+
+
+async def read_stored_file(pathname: str, user_id: str, size: int) -> bytes:
     if not uses_vercel_blob_storage():
         return read_file(pathname)
 
-    from vercel import blob
+    # Vercel Function responses are capped at 4.5 MB. Fetch in smaller ranges
+    # so the private Blob bridge supports the full configured resume limit.
+    chunk_size = 4 * 1024 * 1024
+    chunks: list[bytes] = []
+    for start in range(0, size, chunk_size):
+        end = min(start + chunk_size, size) - 1
+        response = await _blob_proxy_request(
+            "GET",
+            pathname,
+            user_id,
+            f"bytes={start}-{end}",
+        )
+        chunk = response.content
+        if len(chunk) != end - start + 1:
+            raise ValueError("The private resume file could not be read completely.")
+        if response.headers.get("content-range") != f"bytes {start}-{end}/{size}":
+            raise ValueError("The private resume file range did not match its metadata.")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
-    result = await blob.get_blob(pathname, access="private")
-    return result.body
 
-
-async def head_stored_file(pathname: str):
+async def head_stored_file(pathname: str, user_id: str):
     if not uses_vercel_blob_storage():
         raise RuntimeError("Blob metadata is only available with Vercel Blob storage")
 
-    from vercel import blob
+    response = await _blob_proxy_request("HEAD", pathname, user_id)
+    return SimpleNamespace(
+        content_type=response.headers.get("content-type", "application/octet-stream"),
+        size=int(response.headers.get("content-length", "0")),
+    )
 
-    return await blob.head_blob(pathname)
 
-
-async def delete_stored_file(pathname: str) -> bool:
+async def delete_stored_file(pathname: str, user_id: str) -> bool:
     if not uses_vercel_blob_storage():
         return delete_file(pathname)
 
-    from vercel import blob
-
-    await blob.delete_blob(pathname)
+    await _blob_proxy_request("DELETE", pathname, user_id)
     return True
