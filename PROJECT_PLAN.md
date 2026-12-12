@@ -2,7 +2,7 @@
 
 **Product:** ApplyPilot AI — Automated Job Discovery, Resume Intelligence & Application Agent  
 **Vision:** Find the right opportunities. Filter the noise. Tailor your resume. Apply with confidence.  
-**Status:** GOAL 11 (Career Intelligence) — implemented; PostgreSQL migrations remain pending local setup.
+**Status:** Goals 0–12 are implemented. The local Docker stack is running with migrations applied through `0009`. Personal account/resume setup, live Gmail/Outlook OAuth credentials, and production deployment credentials remain operator setup steps.
 
 ## Technology Stack
 
